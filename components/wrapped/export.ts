@@ -1,0 +1,155 @@
+// Turns the story into files on the viewer's device: a video recorded from a
+// canvas with MediaRecorder, and a still of the summary slide. Both are made
+// in the browser; the dashboard never sees the pixels except on the desktop
+// app, where WKWebView can't download a blob and the server writes the file.
+
+import { isDesktopApp } from "@/lib/runtime-target";
+import { renderStory, STORY_HEIGHT, STORY_WIDTH, type Story } from "./story-renderer";
+
+const FPS = 30;
+const BITRATE = 8_000_000;
+/** The closing frame holds a moment, so a player that stops on it shows the summary. */
+const HOLD_SECONDS = 0.6;
+
+// MP4 first: it plays and uploads everywhere. Safari and Chrome 126+ record it;
+// Firefox and older Chromium fall back to WebM.
+const VIDEO_TYPES = [
+  ["video/mp4;codecs=avc1.640028", "mp4"],
+  ["video/mp4;codecs=avc1", "mp4"],
+  ["video/mp4", "mp4"],
+  ["video/webm;codecs=vp9", "webm"],
+  ["video/webm;codecs=vp8", "webm"],
+  ["video/webm", "webm"],
+] as const;
+
+export function pickVideoType(): { mimeType: string; extension: string } | null {
+  if (typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement === "undefined") {
+    return null;
+  }
+  if (!("captureStream" in HTMLCanvasElement.prototype)) return null;
+  const found = VIDEO_TYPES.find(([type]) => MediaRecorder.isTypeSupported(type));
+  return found ? { mimeType: found[0], extension: found[1] } : null;
+}
+
+export function recordingSeconds(story: Story) {
+  return Math.ceil(story.duration + HOLD_SECONDS);
+}
+
+/**
+ * Plays the story once onto a hidden canvas while MediaRecorder captures it.
+ * Recording runs in real time, so it takes as long as the story does.
+ */
+export async function recordStory(
+  story: Story,
+  options: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<{ blob: Blob; extension: string }> {
+  const type = pickVideoType();
+  if (!type) throw new Error("unsupported");
+
+  const canvas = document.createElement("canvas");
+  canvas.width = STORY_WIDTH;
+  canvas.height = STORY_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("unsupported");
+  renderStory(ctx, story, 0);
+
+  const stream = canvas.captureStream(FPS);
+  const recorder = new MediaRecorder(stream, {
+    mimeType: type.mimeType,
+    videoBitsPerSecond: BITRATE,
+  });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (event) => {
+    if (event.data.size > 0) chunks.push(event.data);
+  };
+  const stopped = new Promise<void>((resolve, reject) => {
+    recorder.onstop = () => resolve();
+    recorder.onerror = (event) => reject((event as ErrorEvent).error ?? new Error("recorder"));
+  });
+
+  const total = story.duration + HOLD_SECONDS;
+  let frame = 0;
+  let aborted = false;
+  const abort = () => {
+    aborted = true;
+    if (recorder.state !== "inactive") recorder.stop();
+  };
+  options.signal?.addEventListener("abort", abort, { once: true });
+
+  recorder.start(1000);
+  const startedAt = performance.now();
+  await new Promise<void>((resolve) => {
+    const tick = () => {
+      if (aborted) return resolve();
+      const elapsed = (performance.now() - startedAt) / 1000;
+      renderStory(ctx, story, elapsed);
+      options.onProgress?.(Math.min(1, elapsed / total));
+      if (elapsed >= total) {
+        recorder.stop();
+        return resolve();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  });
+  cancelAnimationFrame(frame);
+  await stopped;
+  for (const track of stream.getTracks()) track.stop();
+  options.signal?.removeEventListener("abort", abort);
+  if (aborted) throw new DOMException("Recording cancelled", "AbortError");
+
+  return {
+    blob: new Blob(chunks, { type: type.mimeType.split(";")[0] }),
+    extension: type.extension,
+  };
+}
+
+/** The settled summary slide as a PNG, the story's shareable still. */
+export async function renderSummaryImage(story: Story): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = STORY_WIDTH;
+  canvas.height = STORY_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("unsupported");
+  renderStory(ctx, story, story.duration, { chrome: false });
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob"))), "image/png"),
+  );
+}
+
+interface NativeSdkBridge {
+  dialogs: {
+    saveFile(options: { title?: string; defaultName?: string }): Promise<string | null>;
+  };
+}
+
+/**
+ * Hands `blob` to the viewer as `filename`. Resolves to the saved name, or
+ * null when the desktop save dialog was dismissed.
+ */
+export async function saveBlob(blob: Blob, filename: string): Promise<string | null> {
+  const bridge = isDesktopApp ? (window as Window & { zero?: NativeSdkBridge }).zero : undefined;
+  if (!bridge) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return filename;
+  }
+
+  // WKWebView renders downloads inline, so the desktop server writes the file.
+  const target = await bridge.dialogs.saveFile({ defaultName: filename });
+  if (!target) return null;
+  const res = await fetch(`/api/wrapped/save?path=${encodeURIComponent(target)}`, {
+    method: "POST",
+    headers: { "Content-Type": blob.type || "application/octet-stream", "x-desktop-export": "1" },
+    body: blob,
+  });
+  const data: { path?: string; error?: string } = await res.json().catch(() => ({}));
+  if (!res.ok || !data.path) throw new Error(data.error ?? `HTTP ${res.status}`);
+  return data.path.split("/").pop() ?? filename;
+}

@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   Tag,
   Ellipsis,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/actions/auth";
@@ -34,6 +35,7 @@ const navItems = [
   { href: "/dashboard/overview", labelKey: "overview", icon: LayoutDashboard },
   { href: "/dashboard/analytics", labelKey: "analytics", icon: BarChart2 },
   { href: "/dashboard/posts", labelKey: "posts", icon: FileText },
+  { href: "/dashboard/wrapped", labelKey: "wrapped", icon: Sparkles },
   { href: "/dashboard/giveaway", labelKey: "giveaway", icon: Gift },
   { href: "/dashboard/settings", labelKey: "settings", icon: Settings },
 ] as const;
@@ -69,6 +71,7 @@ interface SidebarProps {
     analytics: string;
     posts: string;
     giveaway: string;
+    wrapped: string;
     settings: string;
     more: string;
     signOut: string;
