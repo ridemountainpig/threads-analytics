@@ -14,14 +14,23 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { GeistMono } from "geist/font/mono";
 import {
   buildStory,
+  CARD_STYLES,
+  COLOURWAYS,
   renderStory,
   slideAt,
-  storyPalettes,
+  storyThemes,
+  type CardStyle,
+  type Colourway,
   type Story,
+  type StoryFonts,
   type StoryFormat,
 } from "@/components/wrapped/story-renderer";
+import { useStoredChoice } from "@/components/charts/use-stored-choice";
+import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/charts/segmented-control";
 import {
   pickVideoType,
   recordStory,
@@ -88,39 +97,37 @@ function useStoryFormat(locale: string): StoryFormat {
   }, [locale]);
 }
 
-/** The story's theme follows the dashboard's resolved light or dark mode. */
-function useResolvedTheme() {
-  const [dark, setDark] = useState<boolean | null>(null);
-  useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setDark(root.classList.contains("dark"));
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
-}
-
-/** The page's own sans stack, once its weights have loaded for the canvas. */
-function useCanvasFont() {
-  const [font, setFont] = useState<string | null>(null);
+/** The page's sans and the story's mono, once their weights have loaded for the canvas. */
+function useCanvasFonts(): StoryFonts | null {
+  const [fonts, setFonts] = useState<StoryFonts | null>(null);
   useEffect(() => {
     let live = true;
-    const family = getComputedStyle(document.body).fontFamily || "sans-serif";
-    Promise.all(
-      [400, 500, 600, 700].map((weight) =>
-        document.fonts.load(`${weight} 64px ${family}`).catch(() => []),
+    const display = getComputedStyle(document.body).fontFamily || "sans-serif";
+    const mono = GeistMono.style.fontFamily;
+    Promise.all([
+      ...[500, 600, 700, 800].map((weight) =>
+        document.fonts.load(`${weight} 64px ${display}`).catch(() => []),
       ),
-    ).then(() => {
-      if (live) setFont(`${family}, ${CJK_FALLBACK}`);
+      document.fonts.load(`500 32px ${mono}`).catch(() => []),
+    ]).then(() => {
+      if (live) {
+        setFonts({
+          display: `${display}, ${CJK_FALLBACK}`,
+          mono: `${mono}, ui-monospace, ${CJK_FALLBACK}`,
+        });
+      }
     });
     return () => {
       live = false;
     };
   }, []);
-  return font;
+  return fonts;
 }
+
+const parseColourway = (value: string | null) =>
+  (COLOURWAYS as readonly string[]).includes(value ?? "") ? (value as Colourway) : null;
+const parseCardStyle = (value: string | null) =>
+  (CARD_STYLES as readonly string[]).includes(value ?? "") ? (value as CardStyle) : null;
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -145,20 +152,24 @@ export default function WrappedStory({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const format = useStoryFormat(dateLocale);
-  const dark = useResolvedTheme();
-  const font = useCanvasFont();
+  const fonts = useCanvasFonts();
   const reducedMotion = usePrefersReducedMotion();
+  const [storedColourway, setColourway] = useStoredChoice("wrapped:colourway", parseColourway);
+  const [storedCardStyle, setCardStyle] = useStoredChoice("wrapped:card-style", parseCardStyle);
+  const colourway = storedColourway ?? "spectrum";
+  const cardStyle = storedCardStyle ?? "grid";
 
   const story = useMemo<Story | null>(() => {
-    if (dark === null || font === null) return null;
+    if (fonts === null) return null;
     return buildStory({
       review,
       labels: labels.slides,
       format,
-      palette: storyPalettes[dark ? "dark" : "light"],
-      font,
+      theme: storyThemes[colourway],
+      fonts,
+      cardStyle,
     });
-  }, [review, labels.slides, format, dark, font]);
+  }, [review, labels.slides, format, fonts, colourway, cardStyle]);
 
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -369,7 +380,53 @@ export default function WrappedStory({
           <CardTitle>{labels.exportTitle}</CardTitle>
           <CardDescription>{labels.exportHelp}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <p className="text-muted-foreground text-xs font-medium">{labels.colours}</p>
+            <div role="radiogroup" aria-label={labels.colours} className="flex flex-wrap gap-2">
+              {COLOURWAYS.map((id) => {
+                const theme = storyThemes[id];
+                const active = id === colourway;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setColourway(id)}
+                    disabled={recording !== null}
+                    className={cn(
+                      "flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs font-medium transition-[border-color,background-color,scale] duration-150 active:scale-[0.97] disabled:opacity-50 motion-reduce:transition-none",
+                      active
+                        ? "border-foreground bg-accent"
+                        : "border-border hover:bg-accent/50 text-muted-foreground",
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className="relative size-6 overflow-hidden rounded-full ring-1 ring-black/10 dark:ring-white/15"
+                      style={{
+                        background: `conic-gradient(${[
+                          ...theme.slides.slice(0, 3).map((c) => c.bg),
+                          ...theme.tiles.slice(0, 3).map((c) => c.bg),
+                        ].join(", ")})`,
+                      }}
+                    />
+                    {labels.colourways[id]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-muted-foreground text-xs font-medium">{labels.cardStyle}</p>
+            <SegmentedControl
+              value={cardStyle}
+              onChange={setCardStyle}
+              label={labels.cardStyle}
+              options={CARD_STYLES.map((id) => ({ value: id, label: labels.cardStyles[id] }))}
+            />
+          </div>
           {videoSupported ? (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">

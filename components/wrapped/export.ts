@@ -4,7 +4,13 @@
 // app, where WKWebView can't download a blob and the server writes the file.
 
 import { isDesktopApp } from "@/lib/runtime-target";
-import { renderStory, STORY_HEIGHT, STORY_WIDTH, type Story } from "./story-renderer";
+import {
+  renderStory,
+  renderSummary,
+  STORY_HEIGHT,
+  STORY_WIDTH,
+  type Story,
+} from "./story-renderer";
 
 const FPS = 30;
 const BITRATE = 8_000_000;
@@ -111,7 +117,7 @@ export async function renderSummaryImage(story: Story): Promise<Blob> {
   canvas.height = STORY_HEIGHT;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("unsupported");
-  renderStory(ctx, story, story.duration, { chrome: false });
+  renderSummary(ctx, story);
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob"))), "image/png"),
   );

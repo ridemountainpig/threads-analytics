@@ -25,6 +25,40 @@ export interface YearReviewTopPost {
   reposts: number;
 }
 
+export const PERSONAS = [
+  "streak",
+  "conversation",
+  "earlyBird",
+  "lunch",
+  "afternoon",
+  "primeTime",
+  "nightOwl",
+] as const;
+export type Persona = (typeof PERSONAS)[number];
+
+/** A playful one-word read of the year: the streak, the replies, or else the usual hour. */
+export function pickPersona(input: {
+  longestStreak: number;
+  likes: number;
+  replies: number;
+  topHour: number | null;
+}): Persona | null {
+  if (input.longestStreak >= STREAK_PERSONA_DAYS) return "streak";
+  if (
+    input.replies >= CONVERSATION_MIN_REPLIES &&
+    input.replies >= input.likes * CONVERSATION_RATIO
+  ) {
+    return "conversation";
+  }
+  const hour = input.topHour;
+  if (hour === null) return null;
+  if (hour >= 5 && hour <= 10) return "earlyBird";
+  if (hour >= 11 && hour <= 13) return "lunch";
+  if (hour >= 14 && hour <= 17) return "afternoon";
+  if (hour >= 18 && hour <= 21) return "primeTime";
+  return "nightOwl";
+}
+
 export interface YearReview {
   year: number;
   username: string;
@@ -51,6 +85,7 @@ export interface YearReview {
   /** 1–12, or null without posts. */
   bestMonth: number | null;
   topPosts: YearReviewTopPost[];
+  persona: Persona | null;
   habits: {
     hourCounts: number[];
     /** Sunday first, like Date#getDay. */
@@ -71,7 +106,12 @@ export interface YearReview {
   } | null;
 }
 
-const TOP_POSTS = 3;
+const TOP_POSTS = 5;
+/** A run this long names the year a streak year, whatever the posting hour. */
+const STREAK_PERSONA_DAYS = 30;
+/** Replies per like that make the posts read as conversations. */
+const CONVERSATION_RATIO = 0.4;
+const CONVERSATION_MIN_REPLIES = 50;
 const PREVIEW_LENGTH = 160;
 const SERIES_POINTS = 60;
 /** Posts an hour needs before its median can be called the best. */
@@ -217,6 +257,9 @@ export function computeYearReview(input: {
         }
       : null;
 
+  const topHour = argMax(hourCounts);
+  const longestStreak = longestRun(posts.map(({ local }) => local.date));
+
   return {
     year,
     username: input.username,
@@ -224,7 +267,7 @@ export function computeYearReview(input: {
     through: today > last ? last : today,
     posts: posts.length,
     activeDays: new Set(posts.map(({ local }) => local.date)).size,
-    longestStreak: longestRun(posts.map(({ local }) => local.date)),
+    longestStreak,
     daily,
     totals,
     engagementRate: totals.views > 0 ? Math.round((engaged / totals.views) * 10_000) / 100 : null,
@@ -234,10 +277,11 @@ export function computeYearReview(input: {
       return best === null ? null : best + 1;
     })(),
     topPosts,
+    persona: pickPersona({ longestStreak, likes: totals.likes, replies: totals.replies, topHour }),
     habits: {
       hourCounts,
       weekdayCounts,
-      topHour: argMax(hourCounts),
+      topHour,
       topWeekday: argMax(weekdayCounts),
       bestHour: posts.length >= BEST_HOUR_MIN_TOTAL ? argMax(hourMedians) : null,
     },

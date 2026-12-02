@@ -2,47 +2,133 @@
 // pure function of the time, so the on-screen player and the recorded video
 // are the same pictures: the player draws the current moment, the exporter
 // walks the timeline at the recorder's pace.
+//
+// The look: full-bleed colour per slide, heavy display numerals, small
+// tracked mono labels, and blocks of colour for the supporting stats. Colours
+// come from the dashboard's categorical series, so the story still reads as
+// this app.
 
-import type { YearReview } from "@/lib/year-review-core";
+import type { Persona, YearReview } from "@/lib/year-review-core";
 import type { Dictionary } from "@/lib/i18n";
 
 export const STORY_WIDTH = 1080;
 export const STORY_HEIGHT = 1920;
 const W = STORY_WIDTH;
 const H = STORY_HEIGHT;
-const M = 96;
+const M = 80;
 const CONTENT = W - 2 * M;
-const FADE_IN = 0.35;
-const FADE_OUT = 0.3;
+const GAP = 22;
+const FADE_IN = 0.3;
+const FADE_OUT = 0.25;
 
-export interface StoryPalette {
+// ── Themes ────────────────────────────────────────────────────────────
+
+interface Swatch {
   bg: string;
-  surface: string;
-  fg: string;
-  muted: string;
-  track: string;
-  /** Categorical slots, the app's --series-* set for this theme. */
-  accents: [string, string, string, string, string];
+  ink: string;
 }
 
-// The dashboard's own tokens (app/globals.css): Apple's dark system colours on
-// black, and the validated categorical series for each surface.
-export const storyPalettes: Record<"light" | "dark", StoryPalette> = {
-  dark: {
-    bg: "#000000",
-    surface: "#1c1c1e",
-    fg: "#f5f5f7",
-    muted: "#98989f",
-    track: "#2c2c2e",
-    accents: ["#6366f1", "#d95926", "#199e70", "#c98500", "#d55181"],
+interface SlideColours extends Swatch {
+  sub: string;
+}
+
+export interface StoryTheme {
+  /** Slide backgrounds, used in turn. */
+  slides: SlideColours[];
+  /** Stat blocks, used in turn on each slide. */
+  tiles: Swatch[];
+  /** Hairlines and empty calendar days, over the slide background. */
+  line: string;
+  /** Days with a post in the calendar. */
+  dot: string;
+  /** Background shapes. */
+  shape: string;
+}
+
+export const COLOURWAYS = ["spectrum", "midnight", "indigo", "mint", "paper"] as const;
+export type Colourway = (typeof COLOURWAYS)[number];
+export const CARD_STYLES = ["grid", "list", "bold"] as const;
+export type CardStyle = (typeof CARD_STYLES)[number];
+
+// The dashboard's series hues (app/globals.css), pushed to full saturation.
+const INDIGO = "#4f46e5";
+const ORANGE = "#eb6834";
+const GREEN = "#1baf7a";
+const AMBER = "#f2b705";
+const PINK = "#e87ba4";
+const BLACK = "#0b0b0e";
+const WHITE = "#ffffff";
+
+export const storyThemes: Record<Colourway, StoryTheme> = {
+  // A new colour every slide.
+  spectrum: {
+    slides: [
+      { bg: INDIGO, ink: WHITE, sub: "#c9c6ff" },
+      { bg: ORANGE, ink: BLACK, sub: "#5b2207" },
+      { bg: GREEN, ink: BLACK, sub: "#063d2a" },
+      { bg: AMBER, ink: BLACK, sub: "#5c4500" },
+      { bg: PINK, ink: BLACK, sub: "#6a1d40" },
+      { bg: BLACK, ink: WHITE, sub: "#9b9ba3" },
+    ],
+    tiles: [
+      { bg: BLACK, ink: WHITE },
+      { bg: WHITE, ink: BLACK },
+      { bg: "rgba(255, 255, 255, 0.28)", ink: BLACK },
+      { bg: "rgba(0, 0, 0, 0.22)", ink: WHITE },
+    ],
+    line: "rgba(0, 0, 0, 0.18)",
+    dot: BLACK,
+    shape: "rgba(255, 255, 255, 0.22)",
   },
-  light: {
-    bg: "#f5f5f7",
-    surface: "#ffffff",
-    fg: "#1d1d1f",
-    muted: "#6e6e73",
-    track: "#e5e5ea",
-    accents: ["#4f46e5", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"],
+  midnight: {
+    slides: [{ bg: BLACK, ink: WHITE, sub: "#9b9ba3" }],
+    tiles: [
+      { bg: "#6366f1", ink: WHITE },
+      { bg: "#ff8a4c", ink: BLACK },
+      { bg: "#2ccf94", ink: BLACK },
+      { bg: "#f7c32e", ink: BLACK },
+      { bg: "#f592bd", ink: BLACK },
+    ],
+    line: "#26262b",
+    dot: "#2ccf94",
+    shape: "#17171b",
+  },
+  indigo: {
+    slides: [{ bg: "#3730a3", ink: WHITE, sub: "#c7d2fe" }],
+    tiles: [
+      { bg: "#fbbf24", ink: "#1e1b4b" },
+      { bg: WHITE, ink: "#1e1b4b" },
+      { bg: "#f9a8d4", ink: "#1e1b4b" },
+      { bg: "#818cf8", ink: "#0b0a2e" },
+    ],
+    line: "#4c44c4",
+    dot: "#fbbf24",
+    shape: "#4038b8",
+  },
+  mint: {
+    slides: [{ bg: "#0e8a5f", ink: WHITE, sub: "#b7f0d6" }],
+    tiles: [
+      { bg: "#062e20", ink: WHITE },
+      { bg: "#ffd166", ink: "#1f1600" },
+      { bg: WHITE, ink: "#062e20" },
+      { bg: "#7ee2b8", ink: "#062e20" },
+    ],
+    line: "#139a6b",
+    dot: "#ffd166",
+    shape: "#13996a",
+  },
+  paper: {
+    slides: [{ bg: "#f4efe6", ink: "#141414", sub: "#6b6459" }],
+    tiles: [
+      { bg: INDIGO, ink: WHITE },
+      { bg: ORANGE, ink: "#141414" },
+      { bg: GREEN, ink: "#141414" },
+      { bg: "#141414", ink: "#f4efe6" },
+      { bg: AMBER, ink: "#141414" },
+    ],
+    line: "#e1d9ca",
+    dot: ORANGE,
+    shape: "#ebe4d6",
   },
 };
 
@@ -61,19 +147,26 @@ export interface StoryFormat {
   segments(text: string): string[];
 }
 
+export interface StoryFonts {
+  display: string;
+  mono: string;
+}
+
 interface Scene {
   ctx: CanvasRenderingContext2D;
-  palette: StoryPalette;
-  font: string;
-  accent: string;
+  fonts: StoryFonts;
+  colours: SlideColours;
+  theme: StoryTheme;
+  /** The slide's own turn through the tiles, so neighbouring slides differ. */
+  tile(i: number): Swatch;
 }
+
+type Shape = "burst" | "rings" | "orb" | "stripes" | "none";
 
 interface Slide {
   key: string;
   duration: number;
-  accent: string;
-  /** Second accent for the background glow. */
-  glow: string;
+  shape: Shape;
   draw(scene: Scene, t: number): void;
 }
 
@@ -81,67 +174,125 @@ export interface Story {
   slides: Slide[];
   starts: number[];
   duration: number;
-  palette: StoryPalette;
-  font: string;
+  theme: StoryTheme;
+  fonts: StoryFonts;
   username: string;
   year: number;
+  /** Paints the summary card alone, for the still image. */
+  drawSummary(scene: Scene, t: number): void;
 }
 
 // ── Motion ────────────────────────────────────────────────────────────
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
+const easeBack = (x: number) => {
+  const c = 1.4;
+  return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2;
+};
 /** Eased 0→1 progress of a beat that starts at `start` seconds and lasts `length`. */
-const beat = (t: number, start: number, length = 0.6) => easeOut(clamp((t - start) / length));
+const beat = (t: number, start: number, length = 0.55) => easeOut(clamp((t - start) / length));
+const pop = (t: number, start: number, length = 0.6) => easeBack(clamp((t - start) / length));
 
 function fill(template: string, values: Record<string, string>) {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 }
 
-function withAlpha(hex: string, alpha: number) {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 // ── Drawing helpers ───────────────────────────────────────────────────
-
-function setFont(scene: Scene, size: number, weight = 400) {
-  scene.ctx.font = `${weight} ${size}px ${scene.font}`;
-}
 
 interface TextOptions {
   size: number;
   weight?: number;
-  color?: string | CanvasGradient;
+  color?: string;
   align?: CanvasTextAlign;
   maxWidth?: number;
+  mono?: boolean;
+  /** Tracking in em; display type runs tight, labels run wide. */
+  tracking?: number;
 }
 
-/** One line of text on its alphabetic baseline, shrunk to fit `maxWidth`. */
+function setFont(scene: Scene, size: number, weight: number, mono: boolean, tracking: number) {
+  const { ctx } = scene;
+  ctx.font = `${weight} ${size}px ${mono ? scene.fonts.mono : scene.fonts.display}`;
+  ctx.letterSpacing = `${(tracking * size).toFixed(1)}px`;
+}
+
+/** One line on its alphabetic baseline, shrunk to fit `maxWidth`. Returns its width. */
 function text(scene: Scene, value: string, x: number, y: number, options: TextOptions) {
   const { ctx } = scene;
-  const { weight = 400, color = scene.palette.fg, align = "left", maxWidth = CONTENT } = options;
+  const {
+    weight = 500,
+    color = scene.colours.ink,
+    align = "left",
+    maxWidth = CONTENT,
+    mono = false,
+    tracking = 0,
+  } = options;
   let size = options.size;
-  setFont(scene, size, weight);
-  const width = ctx.measureText(value).width;
+  setFont(scene, size, weight, mono, tracking);
+  let width = ctx.measureText(value).width;
   if (width > maxWidth) {
-    size = Math.max(12, Math.floor((size * maxWidth) / width));
-    setFont(scene, size, weight);
+    size = Math.max(10, Math.floor((size * maxWidth) / width));
+    setFont(scene, size, weight, mono, tracking);
+    width = ctx.measureText(value).width;
   }
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = "alphabetic";
   ctx.fillText(value, x, y);
-  return size;
+  ctx.letterSpacing = "0px";
+  return width;
 }
 
+/** Heavy display type with tight tracking. */
+const display = (scene: Scene, value: string, x: number, y: number, o: TextOptions) =>
+  text(scene, value, x, y, { weight: 800, tracking: -0.045, ...o });
+
+/** Small tracked mono caps, the story's labels. */
+const label = (scene: Scene, value: string, x: number, y: number, o: Partial<TextOptions> = {}) =>
+  text(scene, value.toLocaleUpperCase(), x, y, {
+    size: 30,
+    weight: 500,
+    mono: true,
+    tracking: 0.14,
+    color: scene.colours.sub,
+    ...o,
+  });
+
 /** Fades and lifts whatever `draw` paints in, by eased progress `p`. */
-function rise(scene: Scene, p: number, draw: () => void, distance = 56) {
+function rise(scene: Scene, p: number, draw: () => void, distance = 60) {
   if (p <= 0) return;
   const { ctx } = scene;
   ctx.save();
-  ctx.globalAlpha *= p;
+  ctx.globalAlpha *= clamp(p);
   ctx.translate(0, (1 - p) * distance);
+  draw();
+  ctx.restore();
+}
+
+/** Slides a line of type up out of a mask whose bottom edge is the baseline zone. */
+function reveal(scene: Scene, p: number, top: number, bottom: number, draw: () => void) {
+  if (p <= 0) return;
+  const { ctx } = scene;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, top, W, bottom - top);
+  ctx.clip();
+  ctx.translate(0, (1 - p) * (bottom - top));
+  draw();
+  ctx.restore();
+}
+
+/** Scales `draw` from its centre (cx, cy), for blocks that pop in. */
+function grow(scene: Scene, p: number, cx: number, cy: number, draw: () => void) {
+  if (p <= 0) return;
+  const { ctx } = scene;
+  const scale = 0.86 + 0.14 * p;
+  ctx.save();
+  ctx.globalAlpha *= clamp(p * 1.6);
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.translate(-cx, -cy);
   draw();
   ctx.restore();
 }
@@ -150,64 +301,155 @@ function wrap(
   scene: Scene,
   format: StoryFormat,
   value: string,
-  size: number,
-  weight: number,
-  maxWidth: number,
-  maxLines: number,
+  o: { size: number; weight?: number; maxWidth: number; maxLines: number; tracking?: number },
 ) {
   const { ctx } = scene;
-  setFont(scene, size, weight);
+  setFont(scene, o.size, o.weight ?? 500, false, o.tracking ?? 0);
   const lines: string[] = [];
   let line = "";
+  let truncated = false;
   for (const segment of format.segments(value)) {
     const next = line + segment;
-    if (line && ctx.measureText(next).width > maxWidth) {
+    if (line && ctx.measureText(next).width > o.maxWidth) {
       lines.push(line.trimEnd());
       line = segment.trimStart();
-      if (lines.length === maxLines) break;
+      if (lines.length === o.maxLines) {
+        truncated = true;
+        break;
+      }
     } else {
       line = next;
     }
   }
-  if (lines.length < maxLines && line) lines.push(line.trimEnd());
-  else if (lines.length === maxLines) {
-    let last = lines[maxLines - 1]!;
-    while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
-    lines[maxLines - 1] = `${last.trimEnd()}…`;
+  if (!truncated && line) lines.push(line.trimEnd());
+  if (truncated || lines.length > o.maxLines) {
+    lines.length = o.maxLines;
+    let last = lines[o.maxLines - 1]!;
+    while (last && ctx.measureText(`${last}…`).width > o.maxWidth) last = last.slice(0, -1);
+    lines[o.maxLines - 1] = `${last.trimEnd()}…`;
   }
+  ctx.letterSpacing = "0px";
   return lines;
 }
 
 function roundRect(scene: Scene, x: number, y: number, w: number, h: number, r: number) {
   const { ctx } = scene;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, Math.max(0, h), Math.min(r, w / 2, Math.max(0, h) / 2));
+  ctx.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
-function card(scene: Scene, x: number, y: number, w: number, h: number, r = 44) {
+function block(scene: Scene, x: number, y: number, w: number, h: number, colour: string, r = 40) {
   roundRect(scene, x, y, w, h, r);
-  scene.ctx.fillStyle = scene.palette.surface;
+  scene.ctx.fillStyle = colour;
   scene.ctx.fill();
 }
 
-function kicker(scene: Scene, value: string, y: number, t: number) {
-  rise(scene, beat(t, 0.1), () => text(scene, value, M, y, { size: 54, weight: 600 }));
+function outline(scene: Scene, x: number, y: number, w: number, h: number, colour: string) {
+  roundRect(scene, x + 2, y + 2, w - 4, h - 4, 38);
+  scene.ctx.strokeStyle = colour;
+  scene.ctx.lineWidth = 4;
+  scene.ctx.stroke();
 }
 
-function background(scene: Scene, slide: Slide, time: number, alpha: number) {
+/** A stat block: tracked label on top, a big value at the foot. */
+function statTile(
+  scene: Scene,
+  swatch: Swatch,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  name: string,
+  value: string,
+  size = 84,
+) {
+  block(scene, x, y, w, h, swatch.bg);
+  label(scene, name, x + 36, y + 64, { color: swatch.ink, size: 27, maxWidth: w - 72 });
+  display(scene, value, x + 34, y + h - 40, { size, color: swatch.ink, maxWidth: w - 68 });
+}
+
+/** The year as a dot per day, weeks as columns, revealed left to right. */
+function calendar(
+  scene: Scene,
+  review: YearReview,
+  x: number,
+  y: number,
+  width: number,
+  p: number,
+  colours: { on: string; off: string },
+) {
   const { ctx } = scene;
-  const drift = Math.sin(time * 0.6) * 40;
-  const glows: Array<[number, number, number, string, number]> = [
-    [W * 0.82 + drift, H * 0.12, 900, slide.accent, 0.34],
-    [W * 0.1 - drift, H * 0.92, 760, slide.glow, 0.18],
-  ];
-  for (const [x, y, r, color, strength] of glows) {
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
-    gradient.addColorStop(0, withAlpha(color, strength * alpha));
-    gradient.addColorStop(1, withAlpha(color, 0));
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, W, H);
+  const firstWeekday = new Date(Date.UTC(review.year, 0, 1)).getUTCDay();
+  const columns = Math.ceil((review.daily.length + firstWeekday) / 7);
+  const pitch = width / columns;
+  const dot = pitch * 0.8;
+  review.daily.forEach((posts, day) => {
+    const slot = day + firstWeekday;
+    const column = Math.floor(slot / 7);
+    const visible = clamp(p * columns - column);
+    if (visible <= 0) return;
+    ctx.globalAlpha = visible * (posts === 0 ? 1 : posts === 1 ? 0.75 : 1);
+    ctx.fillStyle = posts === 0 ? colours.off : colours.on;
+    roundRect(scene, x + column * pitch, y + (slot % 7) * pitch, dot, dot, dot * 0.22);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  return pitch * 7;
+}
+
+function monogram(scene: Scene, username: string, x: number, y: number, r: number, s: Swatch) {
+  const { ctx } = scene;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = s.bg;
+  ctx.fill();
+  display(scene, (username[0] ?? "@").toLocaleUpperCase(), x, y + r * 0.36, {
+    size: r * 1.05,
+    color: s.ink,
+    align: "center",
+    tracking: 0,
+  });
+}
+
+function backgroundShape(scene: Scene, shape: Shape, time: number) {
+  const { ctx } = scene;
+  ctx.save();
+  ctx.fillStyle = scene.theme.shape;
+  ctx.strokeStyle = scene.theme.shape;
+  if (shape === "burst") {
+    // A slow-turning star, mostly off the bottom-right corner.
+    const cx = W - 40;
+    const cy = H - 300;
+    const spin = time * 0.25;
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const r = i % 2 ? 250 : 430;
+      const a = spin + (i * Math.PI) / 12;
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === "rings") {
+    ctx.lineWidth = 46;
+    for (let i = 0; i < 4; i++) {
+      const r = 260 + i * 120;
+      const a = time * (0.3 + i * 0.1) * (i % 2 ? -1 : 1);
+      ctx.beginPath();
+      ctx.arc(W + 40, -40, r, a, a + Math.PI * 1.2);
+      ctx.stroke();
+    }
+  } else if (shape === "orb") {
+    const r = 520 + Math.sin(time * 1.2) * 20;
+    ctx.beginPath();
+    ctx.arc(-60, H - 160, r, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === "stripes") {
+    ctx.translate(W, 0);
+    ctx.rotate(Math.PI / 5);
+    const drift = (time * 60) % 160;
+    for (let i = -2; i < 10; i++) ctx.fillRect(i * 160 + drift, -200, 70, 900);
   }
+  ctx.restore();
 }
 
 // ── Slides ────────────────────────────────────────────────────────────
@@ -216,151 +458,142 @@ export function buildStory(input: {
   review: YearReview;
   labels: StoryLabels;
   format: StoryFormat;
-  palette: StoryPalette;
-  font: string;
+  theme: StoryTheme;
+  fonts: StoryFonts;
+  cardStyle: CardStyle;
 }): Story {
-  const { review, labels, format: f, palette } = input;
-  const [indigo, orange, green, amber, pink] = palette.accents;
+  const { review, labels, format: f, theme } = input;
   const slides: Slide[] = [];
-  const heroNumber = (n: number) => (n >= 100_000 ? f.compact(n) : f.number(n));
+  const big = (n: number) => (n >= 100_000 ? f.compact(n) : f.number(n));
+  const year = String(review.year);
+  const persona: Persona | null = review.persona;
+  const personaLabels = persona ? labels.personas[persona] : null;
+  const followers = review.followers;
+  const habits = review.habits;
+  const half = (CONTENT - GAP) / 2;
 
   slides.push({
     key: "intro",
-    duration: 3.4,
-    accent: indigo,
-    glow: pink,
+    duration: 3.6,
+    shape: "burst",
     draw(scene, t) {
-      const { ctx } = scene;
-      rise(scene, beat(t, 0.1), () =>
-        text(scene, "Threads Analytics", M, 700, { size: 46, weight: 600, color: palette.muted }),
+      rise(scene, beat(t, 0.1), () => label(scene, labels.yearInReview, M, 560, { size: 36 }));
+      reveal(scene, beat(t, 0.25, 0.7), 560, 920, () =>
+        display(scene, year, M - 10, 900, { size: 400 }),
       );
-      rise(
-        scene,
-        beat(t, 0.3, 0.8),
-        () => {
-          setFont(scene, 400, 700);
-          const width = ctx.measureText(String(review.year)).width;
-          const gradient = ctx.createLinearGradient(M, 700, M + width, 1060);
-          gradient.addColorStop(0, indigo);
-          gradient.addColorStop(1, pink);
-          text(scene, String(review.year), M - 12, 1060, {
-            size: 400,
-            weight: 700,
-            color: gradient,
-          });
-        },
-        90,
+      reveal(scene, beat(t, 0.55, 0.6), 930, 1080, () =>
+        display(scene, labels.onThreads, M, 1060, { size: 128 }),
       );
-      rise(scene, beat(t, 0.8), () =>
-        text(scene, `@${review.username}`, M, 1190, { size: 72, weight: 700 }),
-      );
-      rise(scene, beat(t, 1.05), () =>
-        text(scene, review.isComplete ? labels.introSub : labels.introSubInProgress, M, 1275, {
-          size: 50,
-          color: palette.muted,
-        }),
-      );
+      rise(scene, beat(t, 0.9), () => {
+        monogram(scene, review.username, M + 34, 1170, 34, scene.tile(0));
+        text(scene, `@${review.username}`, M + 86, 1184, { size: 44, weight: 700 });
+        if (!review.isComplete) {
+          label(scene, fill(labels.soFar, { date: f.date(review.through) }), M, 1260);
+        }
+      });
+      calendar(scene, review, M, 1330, CONTENT, beat(t, 1.1, 1.4), {
+        on: theme.dot === scene.colours.bg ? scene.colours.ink : theme.dot,
+        off: theme.line,
+      });
     },
   });
 
   slides.push({
     key: "posts",
-    duration: 4.2,
-    accent: orange,
-    glow: amber,
+    duration: 4.4,
+    shape: "rings",
     draw(scene, t) {
-      kicker(scene, labels.postsKicker, 500, t);
-      const count = Math.round(review.posts * beat(t, 0.3, 1.4));
-      rise(scene, beat(t, 0.25), () => {
-        text(scene, f.number(count), M - 8, 820, { size: 300, weight: 700 });
-        text(scene, labels.postsUnit, M, 915, { size: 64, weight: 600, color: orange });
-      });
-      rise(scene, beat(t, 0.7), () =>
-        text(scene, fill(labels.activeDays, { count: f.number(review.activeDays) }), M, 1005, {
-          size: 46,
-          color: palette.muted,
-        }),
+      // Sits lower than its siblings so the block fills the frame.
+      scene.ctx.save();
+      scene.ctx.translate(0, 150);
+      rise(scene, beat(t, 0.1), () => label(scene, labels.postsKicker, M, 380, { size: 36 }));
+      const count = Math.round(review.posts * beat(t, 0.25, 1.3));
+      reveal(scene, beat(t, 0.2, 0.6), 380, 700, () =>
+        display(scene, f.number(count), M - 8, 680, { size: 330 }),
       );
-
-      // One dot per day, weeks as columns, like the dashboard's posting calendar.
-      const { ctx } = scene;
-      const firstWeekday = new Date(Date.UTC(review.year, 0, 1)).getUTCDay();
-      const columns = Math.ceil((review.daily.length + firstWeekday) / 7);
-      const pitch = CONTENT / columns;
-      const dot = pitch * 0.78;
-      const top = 1110;
-      const throughIndex = Math.round(
-        (Date.parse(`${review.through}T00:00:00Z`) - Date.UTC(review.year, 0, 1)) / 86_400_000,
+      rise(scene, beat(t, 0.5), () => display(scene, labels.postsUnit, M, 790, { size: 96 }));
+      const tileY = 870;
+      grow(scene, pop(t, 0.9), M + half / 2, tileY + 170, () =>
+        statTile(
+          scene,
+          scene.tile(0),
+          M,
+          tileY,
+          half,
+          340,
+          labels.streak,
+          fill(labels.days, { count: f.number(review.longestStreak) }),
+          130,
+        ),
       );
-      review.daily.forEach((posts, day) => {
-        const slot = day + firstWeekday;
-        const column = Math.floor(slot / 7);
-        const p = beat(t, 0.7 + (column / columns) * 1.3, 0.35);
-        if (p <= 0) return;
-        ctx.globalAlpha = p * (day > throughIndex ? 0.35 : 1);
-        ctx.fillStyle =
-          posts === 0
-            ? palette.track
-            : withAlpha(orange, posts === 1 ? 0.6 : posts === 2 ? 0.85 : 1);
-        roundRect(scene, M + column * pitch, top + (slot % 7) * pitch, dot, dot, dot * 0.3);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
-
-      if (review.longestStreak > 1) {
-        rise(scene, beat(t, 2.1), () => {
-          const label = fill(labels.streak, { count: f.number(review.longestStreak) });
-          setFont(scene, 42, 600);
-          const width = Math.min(CONTENT, scene.ctx.measureText(label).width + 88);
-          card(scene, M, 1330, width, 104, 52);
-          text(scene, label, M + 44, 1397, {
-            size: 42,
-            weight: 600,
-            maxWidth: CONTENT - 88,
-          });
+      grow(scene, pop(t, 1.05), M + half * 1.5 + GAP, tileY + 170, () =>
+        statTile(
+          scene,
+          scene.tile(1),
+          M + half + GAP,
+          tileY,
+          half,
+          340,
+          labels.activeDays,
+          f.number(review.activeDays),
+          150,
+        ),
+      );
+      grow(scene, pop(t, 1.25), W / 2, tileY + 360 + 160, () => {
+        const s = scene.tile(2);
+        block(scene, M, tileY + 362, CONTENT, 330, s.bg);
+        label(scene, fill(labels.everyDay, { year }), M + 36, tileY + 424, {
+          color: s.ink,
+          size: 24,
         });
-      }
+        calendar(scene, review, M + 36, tileY + 462, CONTENT - 72, beat(t, 1.4, 1.5), {
+          on: s.ink,
+          off: "rgba(127, 127, 127, 0.22)",
+        });
+      });
+      scene.ctx.restore();
     },
   });
 
   slides.push({
     key: "views",
-    duration: 4.2,
-    accent: green,
-    glow: indigo,
+    duration: 4.4,
+    shape: "orb",
     draw(scene, t) {
-      kicker(scene, labels.viewsKicker, 480, t);
-      const views = review.totals.views * beat(t, 0.3, 1.5);
-      rise(scene, beat(t, 0.25), () => {
-        text(scene, heroNumber(Math.round(views)), M - 8, 780, { size: 260, weight: 700 });
-        text(scene, labels.viewsUnit, M, 880, { size: 64, weight: 600, color: green });
-      });
+      // Sits lower than its siblings so the block fills the frame.
+      scene.ctx.save();
+      scene.ctx.translate(0, 130);
+      rise(scene, beat(t, 0.1), () => label(scene, labels.viewsKicker, M, 380, { size: 36 }));
+      const views = Math.round(review.totals.views * beat(t, 0.25, 1.4));
+      reveal(scene, beat(t, 0.2, 0.6), 380, 690, () =>
+        display(scene, big(views), M - 8, 670, { size: 300 }),
+      );
+      rise(scene, beat(t, 0.5), () => display(scene, labels.viewsUnit, M, 780, { size: 96 }));
       const tiles: Array<[string, number]> = [
         [labels.likes, review.totals.likes],
         [labels.replies, review.totals.replies],
         [labels.reposts, review.totals.reposts],
         [labels.shares, review.totals.shares],
       ];
-      const gap = 24;
-      const tileW = (CONTENT - gap) / 2;
-      tiles.forEach(([label, value], i) => {
-        const x = M + (i % 2) * (tileW + gap);
-        const y = 1000 + Math.floor(i / 2) * (230 + gap);
-        const start = 0.9 + i * 0.15;
-        rise(scene, beat(t, start), () => {
-          card(scene, x, y, tileW, 230);
-          text(scene, label, x + 44, y + 78, {
-            size: 38,
-            color: palette.muted,
-            maxWidth: tileW - 88,
-          });
-          text(scene, heroNumber(Math.round(value * beat(t, start, 1.2))), x + 44, y + 182, {
-            size: 88,
-            weight: 700,
-            maxWidth: tileW - 88,
-          });
-        });
+      tiles.forEach(([name, value], i) => {
+        const x = M + (i % 2) * (half + GAP);
+        const y = 870 + Math.floor(i / 2) * (300 + GAP);
+        const start = 0.9 + i * 0.14;
+        grow(scene, pop(t, start), x + half / 2, y + 150, () =>
+          statTile(
+            scene,
+            scene.tile(i),
+            x,
+            y,
+            half,
+            300,
+            name,
+            big(Math.round(value * beat(t, start, 1.1))),
+            110,
+          ),
+        );
       });
+      scene.ctx.restore();
     },
   });
 
@@ -369,136 +602,186 @@ export function buildStory(input: {
     slides.push({
       key: "months",
       duration: 4.2,
-      accent: indigo,
-      glow: green,
+      shape: "stripes",
       draw(scene, t) {
         const { ctx } = scene;
-        kicker(scene, labels.monthsKicker, 480, t);
-        const top = 640;
-        const bottom = 1300;
-        const gap = 16;
-        const barW = (CONTENT - gap * 11) / 12;
-        const max = Math.max(...review.monthly.map((m) => m.views), 1);
-        review.monthly.forEach((month, i) => {
-          const x = M + i * (barW + gap);
-          const p = beat(t, 0.4 + i * 0.07, 0.8);
-          const height = Math.max(8, ((bottom - top) * month.views) / max) * p;
-          const isBest = i + 1 === best;
-          ctx.fillStyle = isBest ? indigo : withAlpha(palette.fg, 0.18);
-          roundRect(scene, x, bottom - height, barW, height, 14);
-          ctx.fill();
-          text(scene, f.monthNarrow(i + 1), x + barW / 2, bottom + 60, {
-            size: 30,
-            color: isBest ? palette.fg : palette.muted,
-            weight: isBest ? 700 : 400,
-            align: "center",
-            maxWidth: barW + gap,
-          });
-          if (isBest) {
-            rise(scene, beat(t, 1.4), () =>
-              text(scene, f.compact(month.views), x + barW / 2, bottom - height - 28, {
-                size: 40,
-                weight: 700,
-                align: "center",
-                maxWidth: 240,
-              }),
-            );
-          }
-        });
-        rise(scene, beat(t, 1.6), () => {
-          const lines = wrap(
+        rise(scene, beat(t, 0.1), () => label(scene, labels.bestMonthKicker, M, 380, { size: 36 }));
+        reveal(scene, beat(t, 0.25, 0.6), 380, 600, () =>
+          display(scene, f.month(best), M - 6, 580, { size: 210 }),
+        );
+        rise(scene, beat(t, 0.55), () =>
+          text(
             scene,
-            f,
-            fill(labels.bestMonth, { month: f.month(best) }),
-            60,
-            700,
-            CONTENT,
-            2,
-          );
-          lines.forEach((line, i) =>
-            text(scene, line, M, 1500 + i * 80, { size: 60, weight: 700 }),
-          );
+            fill(labels.bestMonthViews, { count: f.number(review.monthly[best - 1]!.views) }),
+            M,
+            660,
+            { size: 40, weight: 600, color: scene.colours.sub },
+          ),
+        );
+        const panel = scene.tile(0);
+        const top = 740;
+        const height = 900;
+        grow(scene, pop(t, 0.7), W / 2, top + height / 2, () => {
+          block(scene, M, top, CONTENT, height, panel.bg, 48);
+          const innerX = M + 44;
+          const innerW = CONTENT - 88;
+          const base = top + height - 110;
+          const gap = 14;
+          const barW = (innerW - gap * 11) / 12;
+          const max = Math.max(...review.monthly.map((m) => m.views), 1);
+          review.monthly.forEach((month, i) => {
+            const x = innerX + i * (barW + gap);
+            const p = beat(t, 0.95 + i * 0.06, 0.7);
+            const h = Math.max(10, ((height - 260) * month.views) / max) * p;
+            const isBest = i + 1 === best;
+            ctx.globalAlpha = isBest ? 1 : 0.32;
+            ctx.fillStyle = isBest ? scene.tile(1).bg : panel.ink;
+            roundRect(scene, x, base - h, barW, h, 12);
+            ctx.fill();
+            if (isBest && panel.bg === scene.tile(1).bg) {
+              ctx.strokeStyle = panel.ink;
+              ctx.lineWidth = 4;
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            text(scene, f.monthNarrow(i + 1), x + barW / 2, base + 60, {
+              size: 28,
+              weight: isBest ? 800 : 500,
+              color: panel.ink,
+              align: "center",
+              maxWidth: barW + gap,
+              mono: true,
+            });
+            if (isBest && p > 0.6) {
+              text(scene, f.compact(month.views), x + barW / 2, base - h - 26, {
+                size: 36,
+                weight: 800,
+                color: panel.ink,
+                align: "center",
+                maxWidth: 260,
+              });
+            }
+          });
         });
       },
     });
   }
 
-  const [top, ...rest] = review.topPosts;
+  const [top] = review.topPosts;
   if (top) {
     slides.push({
       key: "top-post",
-      duration: 4.8,
-      accent: pink,
-      glow: orange,
+      duration: 5.4,
+      shape: "burst",
       draw(scene, t) {
-        const lines = wrap(scene, f, top.text, 64, 500, CONTENT - 128, 7);
-        const cardH = 80 + lines.length * 90 + 120;
-        // Centre the kicker, card and numbers as one block, whatever the post's length.
-        const y0 = Math.max(500, (H - (cardH + 420)) / 2);
-        kicker(scene, labels.topPostKicker, y0 - 80, t);
-        rise(scene, beat(t, 0.3, 0.7), () => {
-          card(scene, M, y0, CONTENT, cardH, 52);
-          lines.forEach((line, i) =>
-            text(scene, line, M + 64, y0 + 130 + i * 90, { size: 64, weight: 500 }),
-          );
-          text(scene, f.date(top.date), M + 64, y0 + cardH - 60, {
+        // The tease holds the screen, then gives way to the post itself.
+        const tease = beat(t, 0.1, 0.6) * (1 - beat(t, 1.5, 0.4));
+        rise(scene, tease, () => {
+          const lines = wrap(scene, f, labels.topPostTease, {
+            size: 130,
+            weight: 800,
+            maxWidth: CONTENT,
+            maxLines: 4,
+            tracking: -0.04,
+          });
+          const y0 = (H - lines.length * 140) / 2 + 100;
+          lines.forEach((line, i) => display(scene, line, M, y0 + i * 140, { size: 130 }));
+        });
+        if (t < 1.6) return;
+        const card = scene.tile(1);
+        const lines = wrap(scene, f, top.text, { size: 58, maxWidth: CONTENT - 120, maxLines: 7 });
+        const cardH = 230 + lines.length * 80 + 140;
+        const y0 = Math.max(330, (H - cardH - 380) / 2);
+        rise(scene, beat(t, 1.6), () =>
+          label(scene, labels.topPostBadge.replace("{year}", year), M, y0 - 50, { size: 36 }),
+        );
+        grow(scene, pop(t, 1.7, 0.7), W / 2, y0 + cardH / 2, () => {
+          block(scene, M, y0, CONTENT, cardH, card.bg, 52);
+          monogram(scene, review.username, M + 92, y0 + 100, 40, scene.tile(0));
+          text(scene, `@${review.username}`, M + 152, y0 + 96, {
             size: 38,
-            color: palette.muted,
+            weight: 700,
+            color: card.ink,
+            maxWidth: CONTENT - 420,
+          });
+          text(scene, f.date(top.date), M + 152, y0 + 140, {
+            size: 30,
+            color: card.ink,
+            mono: true,
+          });
+          const badge = scene.tile(0);
+          block(scene, M + CONTENT - 172, y0 + 58, 116, 76, badge.bg, 38);
+          display(scene, "#1", M + CONTENT - 114, y0 + 112, {
+            size: 46,
+            color: badge.ink,
+            align: "center",
+            tracking: 0,
+          });
+          lines.forEach((line, i) =>
+            text(scene, line, M + 60, y0 + 250 + i * 80, { size: 58, color: card.ink }),
+          );
+          const metrics = [
+            `${labels.likes} ${f.number(top.likes)}`,
+            `${labels.replies} ${f.number(top.replies)}`,
+            `${labels.reposts} ${f.number(top.reposts)}`,
+          ].join("   ");
+          label(scene, metrics, M + 60, y0 + cardH - 64, {
+            color: card.ink,
+            size: 26,
+            maxWidth: CONTENT - 120,
           });
         });
-        const y = y0 + cardH + 210;
-        rise(scene, beat(t, 0.9), () => {
-          text(
+        rise(scene, beat(t, 2.3), () => {
+          label(scene, labels.views, M, y0 + cardH + 110, { size: 30 });
+          display(
             scene,
-            fill(labels.viewsCount, {
-              count: heroNumber(Math.round(top.views * beat(t, 0.9, 1.3))),
-            }),
-            M,
-            y,
-            { size: 120, weight: 700, color: pink },
-          );
-          text(
-            scene,
-            `${labels.likes} ${f.number(top.likes)}  ·  ${labels.replies} ${f.number(top.replies)}`,
-            M,
-            y + 90,
-            { size: 44, color: palette.muted },
+            f.number(Math.round(top.views * beat(t, 2.3, 1.2))),
+            M - 6,
+            y0 + cardH + 330,
+            {
+              size: 220,
+            },
           );
         });
       },
     });
   }
 
-  if (rest.length > 0) {
+  if (review.topPosts.length > 1) {
     slides.push({
       key: "top-posts",
-      duration: 4.4,
-      accent: amber,
-      glow: pink,
+      duration: 4.8,
+      shape: "none",
       draw(scene, t) {
         const { ctx } = scene;
-        kicker(scene, labels.topPostsKicker, 420, t);
-        const max = Math.max(top!.views, 1);
+        rise(scene, beat(t, 0.1), () => label(scene, labels.topPostsKicker, M, 330, { size: 36 }));
+        const rowH = 262;
         review.topPosts.forEach((post, i) => {
-          const y = 560 + i * 380;
-          const start = 0.35 + i * 0.3;
+          const y = 380 + i * rowH;
+          const start = 0.3 + i * 0.22;
           rise(scene, beat(t, start), () => {
-            text(scene, String(i + 1), M, y + 120, { size: 150, weight: 700, color: amber });
-            const x = M + 150;
-            const width = CONTENT - 150;
-            wrap(scene, f, post.text, 46, 500, width, 2).forEach((line, j) =>
-              text(scene, line, x, y + 56 + j * 64, { size: 46, weight: 500, maxWidth: width }),
+            ctx.fillStyle = theme.line;
+            ctx.fillRect(M, y, CONTENT, 3);
+            const rank = scene.tile(i);
+            block(scene, M, y + 36, 150, 190, rank.bg, 36);
+            display(scene, String(i + 1), M + 75, y + 176, {
+              size: 140,
+              color: rank.ink,
+              align: "center",
+              tracking: 0,
+            });
+            const x = M + 186;
+            const width = CONTENT - 186;
+            wrap(scene, f, post.text, {
+              size: 42,
+              weight: 600,
+              maxWidth: width,
+              maxLines: 2,
+            }).forEach((line, j) =>
+              text(scene, line, x, y + 96 + j * 58, { size: 42, weight: 600, maxWidth: width }),
             );
-            const barP = beat(t, start + 0.3, 1);
-            ctx.fillStyle = palette.track;
-            roundRect(scene, x, y + 170, width, 18, 9);
-            ctx.fill();
-            ctx.fillStyle = amber;
-            roundRect(scene, x, y + 170, (width * post.views * barP) / max, 18, 9);
-            ctx.fill();
-            text(scene, fill(labels.viewsCount, { count: f.number(post.views) }), x, y + 250, {
-              size: 38,
-              color: palette.muted,
+            label(scene, fill(labels.viewsCount, { count: f.number(post.views) }), x, y + 206, {
+              size: 26,
               maxWidth: width,
             });
           });
@@ -507,170 +790,182 @@ export function buildStory(input: {
     });
   }
 
-  const followers = review.followers;
   if (followers) {
     slides.push({
       key: "followers",
       duration: 4.4,
-      accent: indigo,
-      glow: green,
+      shape: "rings",
       draw(scene, t) {
         const { ctx } = scene;
-        kicker(
-          scene,
-          followers.net >= 0 ? labels.followersKicker : labels.followersKickerDown,
-          480,
-          t,
+        rise(scene, beat(t, 0.1), () =>
+          label(
+            scene,
+            followers.net >= 0 ? labels.followersKicker : labels.followersKickerDown,
+            M,
+            380,
+            { size: 32 },
+          ),
         );
-        const net = Math.round(followers.net * beat(t, 0.3, 1.5));
-        rise(scene, beat(t, 0.25), () => {
-          text(scene, `${net >= 0 ? "+" : "−"}${f.number(Math.abs(net))}`, M - 8, 760, {
-            size: 260,
-            weight: 700,
-          });
-          text(scene, labels.followersUnit, M, 860, { size: 64, weight: 600, color: indigo });
-        });
-
-        const series = followers.series;
-        const min = Math.min(...series);
-        const max = Math.max(...series);
-        const span = Math.max(max - min, 1);
-        const top = 990;
-        const bottom = 1420;
-        const point = (i: number) =>
-          [
-            M + (i / (series.length - 1)) * CONTENT,
-            bottom - ((series[i]! - min) / span) * (bottom - top),
-          ] as const;
-        const p = beat(t, 0.6, 1.8);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, M + CONTENT * p + 16, H);
-        ctx.clip();
-        const area = ctx.createLinearGradient(0, top, 0, bottom);
-        area.addColorStop(0, withAlpha(indigo, 0.4));
-        area.addColorStop(1, withAlpha(indigo, 0));
-        ctx.beginPath();
-        series.forEach((_, i) => {
-          const [x, y] = point(i);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.lineTo(M + CONTENT, bottom);
-        ctx.lineTo(M, bottom);
-        ctx.closePath();
-        ctx.fillStyle = area;
-        ctx.fill();
-        ctx.beginPath();
-        series.forEach((_, i) => {
-          const [x, y] = point(i);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.lineWidth = 10;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-        ctx.strokeStyle = indigo;
-        ctx.stroke();
-        ctx.restore();
-        if (p >= 1) {
-          const [x, y] = point(series.length - 1);
+        const net = Math.round(followers.net * beat(t, 0.25, 1.4));
+        reveal(scene, beat(t, 0.2, 0.6), 380, 690, () =>
+          display(scene, `${net >= 0 ? "+" : "−"}${f.number(Math.abs(net))}`, M - 8, 670, {
+            size: 300,
+          }),
+        );
+        rise(scene, beat(t, 0.5), () => display(scene, labels.followersUnit, M, 780, { size: 96 }));
+        const panel = scene.tile(0);
+        const top = 870;
+        const height = 760;
+        grow(scene, pop(t, 0.7), W / 2, top + height / 2, () => {
+          block(scene, M, top, CONTENT, height, panel.bg, 48);
+          const series = followers.series;
+          const min = Math.min(...series);
+          const span = Math.max(Math.max(...series) - min, 1);
+          const x0 = M + 50;
+          const w = CONTENT - 100;
+          const y0 = top + 170;
+          const y1 = top + height - 150;
+          const point = (i: number) =>
+            [
+              x0 + (i / (series.length - 1)) * w,
+              y1 - ((series[i]! - min) / span) * (y1 - y0),
+            ] as const;
+          const p = beat(t, 0.9, 1.6);
+          ctx.save();
           ctx.beginPath();
-          ctx.arc(x, y, 18, 0, Math.PI * 2);
-          ctx.fillStyle = palette.fg;
+          ctx.rect(0, 0, x0 + w * p + 20, H);
+          ctx.clip();
+          ctx.beginPath();
+          series.forEach((_, i) => {
+            const [x, y] = point(i);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.lineTo(x0 + w, y1);
+          ctx.lineTo(x0, y1);
+          ctx.closePath();
+          ctx.globalAlpha = 0.2;
+          ctx.fillStyle = panel.ink;
           ctx.fill();
-        }
-        rise(scene, beat(t, 2.2), () => {
-          text(scene, f.date(followers.from), M, bottom + 70, { size: 34, color: palette.muted });
-          text(scene, f.date(followers.to), M + CONTENT, bottom + 70, {
-            size: 34,
-            color: palette.muted,
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          series.forEach((_, i) => {
+            const [x, y] = point(i);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.lineWidth = 12;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.strokeStyle = panel.ink;
+          ctx.stroke();
+          ctx.restore();
+          if (p >= 1) {
+            const [x, y] = point(series.length - 1);
+            ctx.beginPath();
+            ctx.arc(x, y, 22, 0, Math.PI * 2);
+            ctx.fillStyle = scene.tile(1).bg;
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = panel.ink;
+            ctx.stroke();
+          }
+          label(scene, f.date(followers.from), x0, top + 76, { color: panel.ink, size: 24 });
+          label(scene, f.date(followers.to), x0 + w, top + 76, {
+            color: panel.ink,
+            size: 24,
             align: "right",
           });
-          text(
+          display(
             scene,
             fill(labels.followersRange, {
               start: f.number(followers.start),
               end: f.number(followers.end),
             }),
-            M,
-            bottom + 190,
-            { size: 56, weight: 700 },
+            x0,
+            top + height - 50,
+            { size: 60, color: panel.ink, maxWidth: w },
           );
         });
       },
     });
   }
 
-  const habits = review.habits;
   if (habits.topHour !== null) {
     const topHour = habits.topHour;
     slides.push({
       key: "habits",
       duration: 4.4,
-      accent: green,
-      glow: indigo,
+      shape: "orb",
       draw(scene, t) {
         const { ctx } = scene;
-        kicker(scene, labels.habitsKicker, 420, t);
-        const cx = W / 2;
-        const cy = 980;
-        const inner = 170;
-        const reach = 210;
-        const max = Math.max(...habits.hourCounts, 1);
-        const step = (Math.PI * 2) / 24;
-        habits.hourCounts.forEach((count, hour) => {
-          const p = beat(t, 0.4 + hour * 0.035, 0.7);
-          const length = 14 + reach * (count / max) * p;
-          const angle = hour * step - Math.PI / 2;
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(angle);
-          ctx.fillStyle = hour === topHour ? green : withAlpha(palette.fg, 0.2);
-          roundRect(scene, inner, -15, length, 30, 15);
-          ctx.fill();
-          ctx.restore();
-        });
-        rise(scene, beat(t, 0.3), () => {
+        rise(scene, beat(t, 0.1), () => label(scene, labels.habitsKicker, M, 380, { size: 36 }));
+        reveal(scene, beat(t, 0.2, 0.6), 380, 640, () =>
+          display(scene, f.hour(topHour), M - 6, 620, { size: 250 }),
+        );
+        const panel = scene.tile(0);
+        const top = 700;
+        const height = 620;
+        grow(scene, pop(t, 0.5), W / 2, top + height / 2, () => {
+          block(scene, M, top, CONTENT, height, panel.bg, 48);
+          const cx = W / 2;
+          const cy = top + height / 2;
+          const inner = 105;
+          const reach = 130;
+          const max = Math.max(...habits.hourCounts, 1);
+          const step = (Math.PI * 2) / 24;
+          habits.hourCounts.forEach((count, hour) => {
+            const p = beat(t, 0.7 + hour * 0.03, 0.6);
+            const length = 16 + reach * (count / max) * p;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(hour * step - Math.PI / 2);
+            ctx.globalAlpha = hour === topHour ? 1 : 0.35;
+            ctx.fillStyle = hour === topHour ? scene.tile(1).bg : panel.ink;
+            roundRect(scene, inner, -13, length, 26, 13);
+            ctx.fill();
+            ctx.restore();
+          });
+          ctx.globalAlpha = 1;
           for (const hour of [0, 6, 12, 18]) {
-            const angle = hour * step - Math.PI / 2;
-            const r = inner + reach + 56;
-            text(scene, f.hour(hour), cx + Math.cos(angle) * r, cy + Math.sin(angle) * r + 12, {
-              size: 32,
-              color: palette.muted,
+            const a = hour * step - Math.PI / 2;
+            const r = inner + reach + 38;
+            label(scene, f.hour(hour), cx + Math.cos(a) * r, cy + Math.sin(a) * r + 10, {
+              color: panel.ink,
+              size: 22,
               align: "center",
-              maxWidth: 200,
+              maxWidth: 170,
             });
           }
         });
-        rise(scene, beat(t, 1.1), () => {
-          text(scene, f.hour(topHour), cx, cy + 40, {
-            size: 120,
-            weight: 700,
-            align: "center",
-            maxWidth: inner * 1.7,
-          });
-        });
+        const row = top + height + GAP;
         if (habits.topWeekday !== null) {
-          rise(scene, beat(t, 1.5), () =>
-            text(scene, fill(labels.favoriteDay, { day: f.weekday(habits.topWeekday!) }), M, 1590, {
-              size: 56,
-              weight: 700,
-            }),
+          grow(scene, pop(t, 1.2), M + half / 2, row + 150, () =>
+            statTile(
+              scene,
+              scene.tile(1),
+              M,
+              row,
+              half,
+              300,
+              labels.favoriteDay,
+              f.weekday(habits.topWeekday!),
+              84,
+            ),
           );
         }
         if (habits.bestHour !== null) {
-          rise(scene, beat(t, 1.8), () =>
-            wrap(
+          grow(scene, pop(t, 1.35), M + half * 1.5 + GAP, row + 150, () =>
+            statTile(
               scene,
-              f,
-              fill(labels.bestHour, { hour: f.hour(habits.bestHour!) }),
-              46,
-              400,
-              CONTENT,
-              2,
-            ).forEach((line, i) =>
-              text(scene, line, M, 1680 + i * 64, { size: 46, color: palette.muted }),
+              scene.tile(2),
+              M + half + GAP,
+              row,
+              half,
+              300,
+              labels.bestHour,
+              f.hour(habits.bestHour!),
+              84,
             ),
           );
         }
@@ -678,77 +973,271 @@ export function buildStory(input: {
     });
   }
 
-  slides.push({
-    key: "summary",
-    duration: 5,
-    accent: indigo,
-    glow: pink,
-    draw(scene, t) {
-      const { ctx } = scene;
-      const y0 = 280;
-      const cardH = 1340;
-      rise(scene, beat(t, 0.05, 0.7), () => {
-        card(scene, M, y0, CONTENT, cardH, 60);
-        const gradient = ctx.createLinearGradient(M, 0, M + CONTENT, 0);
-        gradient.addColorStop(0, indigo);
-        gradient.addColorStop(1, pink);
-        ctx.fillStyle = gradient;
-        roundRect(scene, M + 72, y0 + 72, 120, 12, 6);
-        ctx.fill();
-        text(scene, fill(labels.summaryTitle, { year: String(review.year) }), M + 72, y0 + 190, {
-          size: 68,
-          weight: 700,
-          maxWidth: CONTENT - 144,
+  if (persona && personaLabels) {
+    slides.push({
+      key: "persona",
+      duration: 4.6,
+      shape: "burst",
+      draw(scene, t) {
+        rise(scene, beat(t, 0.1), () => label(scene, labels.personaKicker, M, 520, { size: 36 }));
+        const lines = wrap(scene, f, personaLabels.name, {
+          size: 150,
+          weight: 800,
+          maxWidth: CONTENT,
+          maxLines: 3,
+          tracking: -0.045,
         });
-        text(scene, `@${review.username}`, M + 72, y0 + 255, {
-          size: 42,
-          color: palette.muted,
-          maxWidth: CONTENT - 144,
-        });
-      });
-      const stats: Array<[string, string]> = [
-        [labels.statPosts, f.number(review.posts)],
-        [labels.statViews, heroNumber(review.totals.views)],
-        followers && followers.net > 0
-          ? [labels.statFollowers, `+${f.number(followers.net)}`]
-          : [labels.statActiveDays, f.number(review.activeDays)],
-        [labels.statStreak, fill(labels.days, { count: f.number(review.longestStreak) })],
-        [labels.statTopHour, habits.topHour === null ? "—" : f.hour(habits.topHour)],
-        [
-          labels.statEngagement,
-          review.engagementRate === null ? "—" : f.percent(review.engagementRate),
-        ],
+        lines.forEach((line, i) =>
+          reveal(scene, beat(t, 0.35 + i * 0.18, 0.6), 540 + i * 160, 710 + i * 160, () =>
+            display(scene, line, M - 6, 690 + i * 160, { size: 150 }),
+          ),
+        );
+        const y = 690 + lines.length * 160;
+        rise(scene, beat(t, 1.0), () =>
+          wrap(scene, f, personaLabels.description, {
+            size: 52,
+            maxWidth: CONTENT,
+            maxLines: 3,
+          }).forEach((line, i) =>
+            text(scene, line, M, y + i * 70, { size: 52, color: scene.colours.sub }),
+          ),
+        );
+        const row = y + 280;
+        grow(scene, pop(t, 1.4), M + half / 2, row + 140, () =>
+          statTile(
+            scene,
+            scene.tile(0),
+            M,
+            row,
+            half,
+            280,
+            labels.statTopHour,
+            f.hour(habits.topHour ?? 0),
+            84,
+          ),
+        );
+        grow(scene, pop(t, 1.55), M + half * 1.5 + GAP, row + 140, () =>
+          statTile(
+            scene,
+            scene.tile(1),
+            M + half + GAP,
+            row,
+            half,
+            280,
+            labels.statStreak,
+            fill(labels.days, { count: f.number(review.longestStreak) }),
+            84,
+          ),
+        );
+      },
+    });
+  }
+
+  // ── Summary cards ───────────────────────────────────────────────────
+
+  const stat = {
+    posts: f.number(review.posts),
+    views: big(review.totals.views),
+    streak: fill(labels.days, { count: f.number(review.longestStreak) }),
+    bestMonth: review.bestMonth ? f.month(review.bestMonth) : "—",
+    bestDay: habits.topWeekday === null ? "—" : f.weekday(habits.topWeekday),
+    topHour: habits.topHour === null ? "—" : f.hour(habits.topHour),
+    persona: personaLabels?.name ?? "—",
+    followers:
+      followers && followers.net > 0
+        ? ([labels.statFollowers, `+${f.number(followers.net)}`] as const)
+        : ([labels.statActiveDays, f.number(review.activeDays)] as const),
+  };
+
+  const header = (scene: Scene, y: number, ink: string, sub: string, avatar: Swatch) => {
+    monogram(scene, review.username, M + 60, y + 60, 60, avatar);
+    display(scene, fill(labels.summaryTitle, { year }), M + 150, y + 70, {
+      size: 92,
+      color: ink,
+      maxWidth: CONTENT - 150,
+    });
+    label(scene, `@${review.username}`, M + 154, y + 118, { color: sub, maxWidth: CONTENT - 154 });
+  };
+
+  const footer = (scene: Scene, ink: string) => {
+    label(scene, `● ${labels.brand}`, M, H - 90, { color: ink, size: 24 });
+    label(scene, `${labels.yearInReview} ${year}`, W - M, H - 90, {
+      color: ink,
+      size: 24,
+      align: "right",
+    });
+  };
+
+  const summaries: Record<CardStyle, (scene: Scene, t: number) => void> = {
+    grid(scene, t) {
+      rise(scene, beat(t, 0.05), () =>
+        header(scene, 200, scene.colours.ink, scene.colours.sub, scene.tile(3)),
+      );
+      const y = 380;
+      const wide = CONTENT * 0.6 - GAP / 2;
+      const narrow = CONTENT - wide - GAP;
+      const tiles: Array<[number, number, number, number, number, string, string, number]> = [
+        // x, y, w, h, tile, label, value, size
+        [M, y, wide, 400, 0, labels.statPosts, stat.posts, 190],
+        [M + wide + GAP, y, narrow, 400, 1, labels.statStreak, stat.streak, 96],
       ];
-      const colW = (CONTENT - 144) / 2;
-      stats.forEach(([label, value], i) => {
-        const x = M + 72 + (i % 2) * colW;
-        const y = y0 + 380 + Math.floor(i / 2) * 250;
-        rise(scene, beat(t, 0.4 + i * 0.12), () => {
-          text(scene, label, x, y + 40, { size: 36, color: palette.muted, maxWidth: colW - 32 });
-          text(scene, value, x, y + 140, { size: 92, weight: 700, maxWidth: colW - 32 });
+      const third = (CONTENT - GAP * 2) / 3;
+      const y2 = y + 400 + GAP;
+      tiles.push(
+        [M, y2, third, 270, 2, labels.statBestMonth, stat.bestMonth, 64],
+        [M + third + GAP, y2, third, 270, 3, labels.statBestDay, stat.bestDay, 64],
+        [M + (third + GAP) * 2, y2, third, 270, 4, labels.statViews, stat.views, 72],
+      );
+      tiles.forEach(([x, ty, w, h, tile, name, value, size], i) =>
+        grow(scene, pop(t, 0.2 + i * 0.1), x + w / 2, ty + h / 2, () =>
+          statTile(scene, scene.tile(tile), x, ty, w, h, name, value, size),
+        ),
+      );
+      const y3 = y2 + 270 + GAP;
+      rise(scene, beat(t, 0.75), () => {
+        outline(scene, M, y3, CONTENT, 150, scene.colours.ink);
+        label(scene, labels.statPersona, M + 40, y3 + 88, { size: 26, color: scene.colours.ink });
+        display(scene, stat.persona, W - M - 40, y3 + 98, {
+          size: 60,
+          align: "right",
+          maxWidth: CONTENT - 340,
         });
       });
-      // The year's shape in miniature: views by month, best month in the accent.
-      const max = Math.max(...review.monthly.map((m) => m.views), 1);
-      const gap = 14;
-      const barW = (CONTENT - 144 - gap * 11) / 12;
-      const base = y0 + cardH - 80;
-      review.monthly.forEach((month, i) => {
-        const p = beat(t, 0.9 + i * 0.04, 0.6);
-        const h = Math.max(6, (150 * month.views) / max) * p;
-        ctx.fillStyle = i + 1 === review.bestMonth ? indigo : withAlpha(palette.fg, 0.18);
-        roundRect(scene, M + 72 + i * (barW + gap), base - h, barW, h, 8);
-        ctx.fill();
+      const y4 = y3 + 150 + GAP;
+      rise(scene, beat(t, 0.85), () =>
+        statTile(scene, scene.tile(5), M, y4, half, 230, stat.followers[0], stat.followers[1], 80),
+      );
+      rise(scene, beat(t, 0.95), () =>
+        statTile(
+          scene,
+          scene.tile(6),
+          M + half + GAP,
+          y4,
+          half,
+          230,
+          labels.statTopHour,
+          stat.topHour,
+          80,
+        ),
+      );
+      calendar(scene, review, M, y4 + 230 + 50, CONTENT, beat(t, 1, 1.2), {
+        on: theme.dot === scene.colours.bg ? scene.colours.ink : theme.dot,
+        off: theme.line,
       });
-      rise(scene, beat(t, 1.3), () =>
-        text(scene, labels.madeWith, W / 2, y0 + cardH + 130, {
-          size: 38,
-          color: palette.muted,
-          align: "center",
+      footer(scene, scene.colours.ink);
+    },
+    list(scene, t) {
+      const { ctx } = scene;
+      // The whole card in one tile colour, like a printed poster.
+      const s = scene.tile(1);
+      ctx.fillStyle = s.bg;
+      ctx.fillRect(0, 0, W, H);
+      rise(scene, beat(t, 0.05), () => header(scene, 200, s.ink, s.ink, scene.tile(0)));
+      calendar(scene, review, M, 400, CONTENT, beat(t, 0.2, 1.1), {
+        on: s.ink,
+        off: "rgba(127, 127, 127, 0.25)",
+      });
+      const colY = 650;
+      rise(scene, beat(t, 0.45), () => {
+        label(scene, labels.topPosts, M, colY, { color: s.ink, size: 24 });
+        review.topPosts.slice(0, 5).forEach((post, i) => {
+          const [line] = wrap(scene, f, post.text, {
+            size: 34,
+            weight: 700,
+            maxWidth: half - 60,
+            maxLines: 1,
+          });
+          text(scene, String(i + 1), M, colY + 70 + i * 62, { size: 28, mono: true, color: s.ink });
+          text(scene, line ?? "", M + 44, colY + 70 + i * 62, {
+            size: 34,
+            weight: 700,
+            color: s.ink,
+            maxWidth: half - 60,
+          });
+        });
+        const x = M + half + GAP;
+        label(scene, labels.peakMoments, x, colY, { color: s.ink, size: 24 });
+        const peaks: Array<[string, string]> = [
+          [stat.bestMonth, labels.statBestMonth],
+          [stat.bestDay, labels.statBestDay],
+          [stat.topHour, labels.statTopHour],
+        ];
+        peaks.forEach(([value, name], i) => {
+          display(scene, value, x, colY + 80 + i * 106, { size: 50, color: s.ink, maxWidth: half });
+          text(scene, name, x, colY + 118 + i * 106, { size: 28, color: s.ink, maxWidth: half });
+        });
+      });
+      const rows: Array<[string, string]> = [
+        [labels.statPosts, stat.posts],
+        [labels.statViews, stat.views],
+        [stat.followers[0], stat.followers[1]],
+        [labels.statStreak, stat.streak],
+      ];
+      rows.forEach(([name, value], i) => {
+        const y = 1020 + i * 175;
+        rise(scene, beat(t, 0.7 + i * 0.12), () => {
+          ctx.fillStyle = s.ink;
+          ctx.fillRect(M, y, CONTENT, 4);
+          label(scene, name, M, y + 104, { color: s.ink, size: 26, maxWidth: 360 });
+          display(scene, value, W - M, y + 140, {
+            size: 140,
+            color: s.ink,
+            align: "right",
+            maxWidth: CONTENT - 380,
+          });
+        });
+      });
+      footer(scene, s.ink);
+    },
+    bold(scene, t) {
+      rise(scene, beat(t, 0.05), () => {
+        monogram(scene, review.username, M + 30, 236, 30, scene.tile(3));
+        label(scene, `@${review.username}`, M + 80, 246, { color: scene.colours.ink });
+        label(scene, year, W - M, 246, { color: scene.colours.ink, align: "right" });
+      });
+      rise(scene, beat(t, 0.15), () => display(scene, labels.headlineLead, M, 400, { size: 72 }));
+      reveal(scene, beat(t, 0.25, 0.6), 410, 700, () =>
+        display(scene, stat.posts, M - 10, 680, {
+          size: 300,
+          color: scene.tile(0).bg === scene.colours.bg ? scene.colours.ink : scene.tile(0).bg,
         }),
       );
+      rise(scene, beat(t, 0.4), () => display(scene, labels.headlineTail, M, 790, { size: 72 }));
+      const cells: Array<[string, string, boolean]> = [
+        [labels.statStreak, stat.streak, true],
+        [labels.statViews, stat.views, false],
+        [labels.statBestMonth, stat.bestMonth, false],
+        [labels.statBestDay, stat.bestDay, false],
+        [labels.statTopHour, stat.topHour, false],
+        [labels.statPersona, stat.persona, true],
+      ];
+      cells.forEach(([name, value, filled], i) => {
+        const x = M + (i % 2) * (half + GAP);
+        const y = 880 + Math.floor(i / 2) * (220 + GAP);
+        grow(scene, pop(t, 0.5 + i * 0.08), x + half / 2, y + 110, () => {
+          if (filled) {
+            statTile(scene, scene.tile(i === 0 ? 1 : 2), x, y, half, 220, name, value, 64);
+          } else {
+            outline(scene, x, y, half, 220, scene.colours.ink);
+            label(scene, name, x + 36, y + 62, {
+              color: scene.colours.ink,
+              size: 24,
+              maxWidth: half - 72,
+            });
+            display(scene, value, x + 34, y + 180, { size: 64, maxWidth: half - 68 });
+          }
+        });
+      });
+      calendar(scene, review, M, 880 + 3 * (220 + GAP) + 30, CONTENT, beat(t, 1.1, 1.1), {
+        on: theme.dot === scene.colours.bg ? scene.colours.ink : theme.dot,
+        off: theme.line,
+      });
+      footer(scene, scene.colours.ink);
     },
-  });
+  };
+
+  const drawSummary = summaries[input.cardStyle];
+  slides.push({ key: "summary", duration: 5.5, shape: "none", draw: drawSummary });
 
   const starts: number[] = [];
   let duration = 0;
@@ -760,22 +1249,33 @@ export function buildStory(input: {
     slides,
     starts,
     duration,
-    palette,
-    font: input.font,
+    theme,
+    fonts: input.fonts,
     username: review.username,
     year: review.year,
+    drawSummary,
   };
 }
 
 export function slideAt(story: Story, time: number) {
-  let index = story.starts.findLastIndex((start) => start <= time);
-  if (index < 0) index = 0;
-  return index;
+  const index = story.starts.findLastIndex((start) => start <= time);
+  return Math.max(0, index);
+}
+
+function sceneFor(ctx: CanvasRenderingContext2D, story: Story, index: number): Scene {
+  const { theme } = story;
+  return {
+    ctx,
+    fonts: story.fonts,
+    theme,
+    colours: theme.slides[index % theme.slides.length]!,
+    tile: (i) => theme.tiles[(i + index) % theme.tiles.length]!,
+  };
 }
 
 /**
- * Paints the story at `time` seconds. `chrome` adds the progress bars along
- * the top that tell a viewer how many slides there are and which is playing.
+ * Paints the story at `time` seconds. `chrome` adds the progress bars and
+ * handle along the top that a story viewer expects; the still leaves them out.
  */
 export function renderStory(
   ctx: CanvasRenderingContext2D,
@@ -791,46 +1291,66 @@ export function renderStory(
   const alpha =
     Math.min(1, index === 0 ? 1 : local / FADE_IN) *
     (last ? 1 : Math.min(1, (slide.duration - local) / FADE_OUT));
-  const scene: Scene = { ctx, palette: story.palette, font: story.font, accent: slide.accent };
+  const scene = sceneFor(ctx, story, index);
 
   ctx.save();
   ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = story.palette.bg;
+  // Under a fade sits the neighbouring slide's colour, so colours cross over.
+  const neighbour = local < slide.duration / 2 ? index - 1 : index + 1;
+  ctx.fillStyle =
+    alpha < 1 && neighbour >= 0 && neighbour < story.slides.length
+      ? sceneFor(ctx, story, neighbour).colours.bg
+      : scene.colours.bg;
   ctx.fillRect(0, 0, W, H);
-  background(scene, slide, clamped, alpha);
   ctx.globalAlpha = alpha;
+  ctx.fillStyle = scene.colours.bg;
+  ctx.fillRect(0, 0, W, H);
+  backgroundShape(scene, slide.shape, clamped);
   slide.draw(scene, local);
   ctx.globalAlpha = 1;
 
   if (options.chrome !== false) {
-    const gap = 12;
+    const gap = 10;
     const count = story.slides.length;
-    const width = (W - 2 * 64 - gap * (count - 1)) / count;
+    const width = (W - 2 * 56 - gap * (count - 1)) / count;
     story.slides.forEach((s, i) => {
-      const x = 64 + i * (width + gap);
+      const x = 56 + i * (width + gap);
       const progress = i < index ? 1 : i > index ? 0 : local / s.duration;
-      ctx.fillStyle = withAlpha(story.palette.fg, 0.22);
-      roundRect(scene, x, 64, width, 8, 4);
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = scene.colours.ink;
+      roundRect(scene, x, 52, width, 8, 4);
       ctx.fill();
+      ctx.globalAlpha = 1;
       if (progress > 0) {
-        ctx.fillStyle = story.palette.fg;
-        roundRect(scene, x, 64, width * progress, 8, 4);
+        roundRect(scene, x, 52, width * progress, 8, 4);
         ctx.fill();
       }
     });
-    text(scene, `@${story.username}`, 64, 140, {
-      size: 34,
-      weight: 600,
-      color: story.palette.muted,
-      maxWidth: W - 128 - 160,
-    });
-    text(scene, String(story.year), W - 64, 140, {
-      size: 34,
-      weight: 600,
-      color: story.palette.muted,
-      align: "right",
-    });
+    if (!last) {
+      label(scene, `@${story.username}`, 56, 130, {
+        color: scene.colours.ink,
+        size: 26,
+        maxWidth: W - 112 - 200,
+      });
+      label(scene, String(story.year), W - 56, 130, {
+        color: scene.colours.ink,
+        size: 26,
+        align: "right",
+      });
+    }
   }
+  ctx.restore();
+}
+
+/** The settled summary card without the story chrome, for the still image. */
+export function renderSummary(ctx: CanvasRenderingContext2D, story: Story) {
+  const index = story.slides.length - 1;
+  const scene = sceneFor(ctx, story, index);
+  ctx.save();
+  ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
+  ctx.fillStyle = scene.colours.bg;
+  ctx.fillRect(0, 0, W, H);
+  story.drawSummary(scene, 10);
   ctx.restore();
 }

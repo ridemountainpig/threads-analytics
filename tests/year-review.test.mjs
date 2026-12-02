@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeYearReview } from "../lib/year-review-core.ts";
+import { computeYearReview, pickPersona } from "../lib/year-review-core.ts";
 
 const TZ = "Asia/Taipei";
 const NOW = new Date("2026-12-02T04:00:00.000Z");
@@ -63,7 +63,7 @@ test("streaks, active days and top posts", () => {
   assert.equal(result.longestStreak, 3);
   assert.deepEqual(
     result.topPosts.map((p) => p.id),
-    ["d", "e", "b"],
+    ["d", "e", "b", "c", "a"],
   );
   assert.equal(result.topPosts[0].date, "2026-03-03");
 });
@@ -124,4 +124,17 @@ test("a year without posts has nothing to rank", () => {
   assert.equal(result.bestMonth, null);
   assert.equal(result.engagementRate, null);
   assert.equal(result.habits.topHour, null);
+});
+
+test("the persona reads the streak first, then the replies, then the usual hour", () => {
+  const base = { longestStreak: 3, likes: 1000, replies: 10, topHour: 9 };
+  assert.equal(pickPersona({ ...base, longestStreak: 30 }), "streak");
+  assert.equal(pickPersona({ ...base, replies: 400 }), "conversation");
+  // A handful of replies is not a conversation, however few the likes.
+  assert.equal(pickPersona({ ...base, likes: 2, replies: 5 }), "earlyBird");
+  assert.equal(pickPersona({ ...base, topHour: 12 }), "lunch");
+  assert.equal(pickPersona({ ...base, topHour: 15 }), "afternoon");
+  assert.equal(pickPersona({ ...base, topHour: 20 }), "primeTime");
+  assert.equal(pickPersona({ ...base, topHour: 2 }), "nightOwl");
+  assert.equal(pickPersona({ ...base, topHour: null }), null);
 });
