@@ -37,18 +37,16 @@ export async function POST(request: NextRequest) {
   }
   const target = extension === fallback ? requested : `${requested}${fallback}`;
 
-  const length = request.headers.get("content-length");
-  const declared = length === null ? null : Number(length);
-  if (declared !== null && declared > MAX_BYTES) {
-    return NextResponse.json({ error: "Too large" }, { status: 413 });
+  // The page posts a Blob, whose size the browser always declares. Without the
+  // header a cut body could not be told from a whole one, so require it.
+  const declared = Number(request.headers.get("content-length") ?? NaN);
+  if (!Number.isSafeInteger(declared) || declared <= 0) {
+    return NextResponse.json({ error: "Length required" }, { status: 411 });
   }
+  if (declared > MAX_BYTES) return NextResponse.json({ error: "Too large" }, { status: 413 });
   const body = Buffer.from(await request.arrayBuffer());
   // A short body means something upstream cut it; never write a truncated file.
-  if (
-    body.length === 0 ||
-    body.length > MAX_BYTES ||
-    (declared !== null && body.length !== declared)
-  ) {
+  if (body.length !== declared) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
