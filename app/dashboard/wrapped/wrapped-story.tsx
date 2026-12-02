@@ -192,7 +192,8 @@ export default function WrappedStory({
   useEffect(() => {
     if (!story) return;
     if (reducedMotion) {
-      timeRef.current = Math.min(timeRef.current, story.duration);
+      const index = slideAt(story, Math.min(timeRef.current, story.duration));
+      timeRef.current = story.starts[index]! + story.slides[index]!.duration - FRAME_BEFORE_END;
       setPlaying(false);
     } else {
       setPlaying(true);
@@ -317,14 +318,17 @@ export default function WrappedStory({
             aria-label={`${slide + 1} / ${story?.slides.length ?? 0}`}
           />
           {/* Story grammar: tap the left third to go back, anywhere else to go on. */}
+          {/* Pointer-only: the toolbar below carries the same actions for keyboards. */}
           <button
             type="button"
+            tabIndex={-1}
             className="absolute inset-y-0 left-0 w-1/3 cursor-w-resize outline-none"
             aria-label={labels.previous}
             onClick={() => seekSlide(slide - 1)}
           />
           <button
             type="button"
+            tabIndex={-1}
             className="absolute inset-y-0 right-0 w-2/3 cursor-e-resize outline-none"
             aria-label={labels.next}
             onClick={() => seekSlide(slide + 1)}

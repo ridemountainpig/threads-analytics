@@ -31,14 +31,24 @@ export async function POST(request: NextRequest) {
   const type = (request.headers.get("content-type") ?? "").split(";")[0]!.trim();
   const fallback = EXTENSION_BY_TYPE[type];
   if (!fallback) return NextResponse.json({ error: "Unsupported type" }, { status: 415 });
-  const target = EXTENSIONS.has(path.extname(requested).toLowerCase())
-    ? requested
-    : `${requested}${fallback}`;
+  const extension = path.extname(requested).toLowerCase();
+  if (EXTENSIONS.has(extension) && extension !== fallback) {
+    return NextResponse.json({ error: "Extension does not match type" }, { status: 400 });
+  }
+  const target = extension === fallback ? requested : `${requested}${fallback}`;
 
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BYTES) return NextResponse.json({ error: "Too large" }, { status: 413 });
+  const length = request.headers.get("content-length");
+  const declared = length === null ? null : Number(length);
+  if (declared !== null && declared > MAX_BYTES) {
+    return NextResponse.json({ error: "Too large" }, { status: 413 });
+  }
   const body = Buffer.from(await request.arrayBuffer());
-  if (body.length === 0 || body.length > MAX_BYTES) {
+  // A short body means something upstream cut it; never write a truncated file.
+  if (
+    body.length === 0 ||
+    body.length > MAX_BYTES ||
+    (declared !== null && body.length !== declared)
+  ) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 

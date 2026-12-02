@@ -123,7 +123,7 @@ export default async function WrappedPage({ searchParams }: PageProps) {
       ) : (
         <>
           <WrappedStory
-            key={`${year}-${locale}`}
+            key={`${account.id}-${year}-${locale}`}
             review={review}
             labels={labels}
             dateLocale={dateLocale}
