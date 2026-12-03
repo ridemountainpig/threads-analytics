@@ -597,6 +597,25 @@ function TextReview({
           </div>
         ))}
       </dl>
+      {/* The calendar and month chart as a table: posts and views per month. */}
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{labels.statBestMonth}</th>
+            <th scope="col">{labels.statPosts}</th>
+            <th scope="col">{labels.statViews}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {review.monthly.map((month, i) => (
+            <tr key={i}>
+              <th scope="row">{f.month(i + 1)}</th>
+              <td>{f.number(month.posts)}</td>
+              <td>{f.number(month.views)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {review.topPosts.length > 0 && (
         <>
           <p>{labels.topPosts}</p>
