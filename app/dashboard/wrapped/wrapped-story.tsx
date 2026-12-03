@@ -585,25 +585,40 @@ function TextReview({
       labels.statFollowers,
       `${sign}${f.number(Math.abs(followers.net))} (${range}, ${f.date(followers.from)} – ${f.date(followers.to)})`,
     ]);
+    // The growth curve's evenly spaced samples, in order.
+    stats.push([labels.statFollowers, followers.series.map(f.number).join(" → ")]);
   }
+  // The calendar's days with posts, per month: day of month, with the count past one.
+  const activeDays = review.monthly.map((_, month) => {
+    const days: string[] = [];
+    const first = Date.UTC(review.year, month, 1);
+    const last = Date.UTC(review.year, month + 1, 1);
+    const offset = (first - Date.UTC(review.year, 0, 1)) / 86_400_000;
+    for (let day = 0; day < (last - first) / 86_400_000; day++) {
+      const count = review.daily[offset + day] ?? 0;
+      if (count > 0) days.push(count > 1 ? `${day + 1} (×${count})` : `${day + 1}`);
+    }
+    return days.join(", ");
+  });
   if (persona) stats.push([labels.statPersona, `${persona.name}: ${persona.description}`]);
   return (
     <div className="sr-only">
       <dl>
-        {stats.map(([name, value]) => (
-          <div key={name}>
+        {stats.map(([name, value], i) => (
+          <div key={i}>
             <dt>{name}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
-      {/* The calendar and month chart as a table: posts and views per month. */}
+      {/* The calendar and month chart as a table: posts, views and posting days per month. */}
       <table>
         <thead>
           <tr>
             <th scope="col">{labels.statBestMonth}</th>
             <th scope="col">{labels.statPosts}</th>
             <th scope="col">{labels.statViews}</th>
+            <th scope="col">{labels.statActiveDays}</th>
           </tr>
         </thead>
         <tbody>
@@ -612,6 +627,7 @@ function TextReview({
               <th scope="row">{f.month(i + 1)}</th>
               <td>{f.number(month.posts)}</td>
               <td>{f.number(month.views)}</td>
+              <td>{activeDays[i]}</td>
             </tr>
           ))}
         </tbody>
