@@ -1839,15 +1839,25 @@ function drawThreadsFeed(
   const { ctx } = scene;
   const card = scene.theme.post;
   const u = 2.9;
-  const edge = 16 * u;
+  // The feed sits in a column framed on both sides, as on threads.com.
+  const margin = 44;
+  const inner = 16 * u;
+  const edge = margin + inner;
   const avatar = 36 * u;
   const column = edge + avatar + 12 * u;
   const width = W - edge - column;
   const body = 15 * u;
   const leading = 21 * u;
-  const rule = (y: number) => hairline(scene, 0, y, W, card.line);
+  const rule = (y: number) => hairline(scene, margin, y, W - margin * 2, card.line);
 
-  // Ranked posts: the feed as Threads draws it, edge to edge.
+  rise(scene, beat(t, 0, 0.4), () => {
+    roundRect(scene, margin + 1, 190, W - margin * 2 - 2, H, 28 * u);
+    ctx.strokeStyle = card.line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Ranked posts: the feed as Threads draws it, row after row.
   if (c.list && c.posts) {
     rise(scene, beat(t, 0.1), () => label(scene, c.kicker, edge, 260, { size: 38 }));
     let y = 300;
@@ -1862,14 +1872,14 @@ function drawThreadsFeed(
         corner: c.list![i]!.meta.split(" · ")[1],
       };
       const options = {
-        x: 0,
+        x: margin,
         y,
-        w: W,
+        w: W - margin * 2,
         u: 2.4,
         maxLines: 2,
         colours: card,
         avatar: card.avatar,
-        pad: edge,
+        pad: inner,
       };
       const height = threadsPost(scene, f, content, { ...options, draw: false });
       const top = y;
