@@ -139,17 +139,42 @@ export async function recordStory(
   };
 }
 
-/** The settled summary slide as a PNG, the story's shareable still. */
-export async function renderSummaryImage(story: Story): Promise<Blob> {
+function canvasPng(paint: (ctx: CanvasRenderingContext2D) => void): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = STORY_WIDTH;
   canvas.height = STORY_HEIGHT;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("unsupported");
-  renderSummary(ctx, story);
+  paint(ctx);
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob"))), "image/png"),
   );
+}
+
+/** The settled summary slide as a PNG, the story's shareable still. */
+export function renderSummaryImage(story: Story): Promise<Blob> {
+  return canvasPng((ctx) => renderSummary(ctx, story));
+}
+
+/**
+ * One slide as a PNG, drawn at `time` (its settled frame) without the
+ * viewer's progress bars, so it stands on its own when shared.
+ */
+export function renderSlideImage(story: Story, time: number): Promise<Blob> {
+  return canvasPng((ctx) => renderStory(ctx, story, time, { chrome: false }));
+}
+
+/**
+ * Opens the system share sheet with `blob` where the browser can share files
+ * (phones, Safari, Edge). Resolves false when it can't, so the caller saves
+ * instead; rejects with AbortError when the viewer dismisses the sheet.
+ */
+export async function shareBlob(blob: Blob, filename: string, title: string): Promise<boolean> {
+  if (isDesktopApp || typeof navigator.canShare !== "function") return false;
+  const file = new File([blob], filename, { type: blob.type });
+  if (!navigator.canShare({ files: [file] })) return false;
+  await navigator.share({ files: [file], title });
+  return true;
 }
 
 interface NativeSdkBridge {

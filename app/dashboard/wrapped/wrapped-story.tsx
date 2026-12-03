@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   ImageDown,
+  Share,
   Loader2,
   Pause,
   Play,
@@ -37,8 +38,10 @@ import {
   pickVideoType,
   recordStory,
   recordingSeconds,
+  renderSlideImage,
   renderSummaryImage,
   saveBlob,
+  shareBlob,
 } from "@/components/wrapped/export";
 import { createMusicPlayer, renderMusic } from "@/components/wrapped/music";
 import { hourLabeler } from "@/lib/hour-label";
@@ -330,6 +333,32 @@ export default function WrappedStory({
     }
   };
 
+  // Phones and some browsers share files through the system sheet; elsewhere
+  // the slide is saved, and the button says so.
+  const [canShareFiles, setCanShareFiles] = useState(false);
+  useEffect(() => {
+    if (typeof navigator.canShare !== "function") return;
+    const probe = new File([new Blob()], "probe.png", { type: "image/png" });
+    setCanShareFiles(navigator.canShare({ files: [probe] }));
+  }, []);
+
+  const saveSlide = async () => {
+    if (!story) return;
+    // The slide on screen, at its settled frame so every figure has landed.
+    const index = slideAt(story, Math.min(timeRef.current, story.duration));
+    const time = story.starts[index]! + story.slides[index]!.duration - FRAME_BEFORE_END;
+    const name = `threads-${review.year}-in-review-${index + 1}.png`;
+    try {
+      const blob = await renderSlideImage(story, time);
+      if (await shareBlob(blob, name, labels.title)) return;
+      const saved = await saveBlob(blob, name);
+      if (saved) toast.success(labels.saved.replace("{file}", saved));
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      toast.error(`${labels.exportFailed} ${error instanceof Error ? error.message : ""}`.trim());
+    }
+  };
+
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const seconds = story ? recordingSeconds(story) : 0;
@@ -531,6 +560,19 @@ export default function WrappedStory({
           >
             <ImageDown data-icon="inline-start" />
             {labels.saveImage}
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={saveSlide}
+            disabled={!story || recording !== null}
+          >
+            {canShareFiles ? (
+              <Share data-icon="inline-start" />
+            ) : (
+              <ImageDown data-icon="inline-start" />
+            )}
+            {canShareFiles ? labels.shareSlide : labels.saveSlide}
           </Button>
         </CardContent>
       </Card>

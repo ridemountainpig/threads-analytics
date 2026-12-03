@@ -666,6 +666,8 @@ export const dictionaries = {
       musicOff: "Turn music off",
       cancel: "Cancel",
       saveImage: "Save summary image",
+      saveSlide: "Save this slide",
+      shareSlide: "Share this slide",
       saved: "Saved {file}",
       exportFailed: "Couldn't export.",
       unsupported:
@@ -1484,6 +1486,8 @@ export const dictionaries = {
       musicOff: "關閉音樂",
       cancel: "取消",
       saveImage: "儲存總結圖片",
+      saveSlide: "儲存這一張",
+      shareSlide: "分享這一張",
       saved: "已儲存 {file}",
       exportFailed: "無法匯出。",
       unsupported:
@@ -2305,6 +2309,8 @@ export const dictionaries = {
       musicOff: "音楽をオフ",
       cancel: "キャンセル",
       saveImage: "まとめ画像を保存",
+      saveSlide: "このスライドを保存",
+      shareSlide: "このスライドを共有",
       saved: "{file} を保存しました",
       exportFailed: "書き出せませんでした。",
       unsupported:
