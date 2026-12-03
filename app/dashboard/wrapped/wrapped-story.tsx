@@ -21,11 +21,13 @@ import { GeistMono } from "geist/font/mono";
 import {
   buildStory,
   CARD_STYLES,
+  STORY_LAYOUTS,
   COLOURWAYS,
   renderStory,
   slideAt,
   storyThemes,
   type CardStyle,
+  type StoryLayout,
   type Colourway,
   type Story,
   type StoryFonts,
@@ -135,6 +137,8 @@ const parseColourway = (value: string | null) =>
 const parseMusic = (value: string | null) => (value === "on" || value === "off" ? value : null);
 const parseCardStyle = (value: string | null) =>
   (CARD_STYLES as readonly string[]).includes(value ?? "") ? (value as CardStyle) : null;
+const parseLayout = (value: string | null) =>
+  (STORY_LAYOUTS as readonly string[]).includes(value ?? "") ? (value as StoryLayout) : null;
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -165,6 +169,8 @@ export default function WrappedStory({
   const [storedCardStyle, setCardStyle] = useStoredChoice("wrapped:card-style", parseCardStyle);
   const colourway = storedColourway ?? "spectrum";
   const cardStyle = storedCardStyle ?? "grid";
+  const [storedLayout, setLayout] = useStoredChoice("wrapped:layout", parseLayout);
+  const layout = storedLayout ?? "classic";
 
   const story = useMemo<Story | null>(() => {
     if (fonts === null) return null;
@@ -175,8 +181,9 @@ export default function WrappedStory({
       theme: storyThemes[colourway],
       fonts,
       cardStyle,
+      layout,
     });
-  }, [review, labels.slides, format, fonts, colourway, cardStyle]);
+  }, [review, labels.slides, format, fonts, colourway, cardStyle, layout]);
 
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -496,6 +503,16 @@ export default function WrappedStory({
                 );
               })}
             </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-muted-foreground text-xs font-medium">{labels.storyLayout}</p>
+            <SegmentedControl
+              value={layout}
+              onChange={setLayout}
+              label={labels.storyLayout}
+              disabled={recording !== null}
+              options={STORY_LAYOUTS.map((id) => ({ value: id, label: labels.storyLayouts[id] }))}
+            />
           </div>
           <div className="space-y-2">
             <p className="text-muted-foreground text-xs font-medium">{labels.cardStyle}</p>

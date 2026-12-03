@@ -79,6 +79,9 @@ export const COLOURWAYS = ["spectrum", "midnight", "indigo", "mint", "paper"] as
 export type Colourway = (typeof COLOURWAYS)[number];
 export const CARD_STYLES = ["grid", "list", "bold"] as const;
 export type CardStyle = (typeof CARD_STYLES)[number];
+/** How the slides before the summary are laid out; the colourway applies to each. */
+export const STORY_LAYOUTS = ["classic", "minimal", "threads"] as const;
+export type StoryLayout = (typeof STORY_LAYOUTS)[number];
 
 // The dashboard's series hues (app/globals.css), pushed to full saturation.
 const INDIGO = "#4f46e5";
@@ -708,6 +711,7 @@ export function buildStory(input: {
   theme: StoryTheme;
   fonts: StoryFonts;
   cardStyle: CardStyle;
+  layout?: StoryLayout;
 }): Story {
   const { review, labels, format: f, theme } = input;
   const slides: Slide[] = [];
@@ -1540,6 +1544,23 @@ export function buildStory(input: {
     },
   };
 
+  // The other layouts tell the same story from the same figures, slide for slide.
+  const layout = input.layout ?? "classic";
+  if (layout !== "classic") {
+    const contents = slideContents(review, labels, f);
+    for (const slide of slides) {
+      const content = contents[slide.key];
+      // The top posts already read as Threads posts, so that layout keeps them.
+      if (!content || (layout === "threads" && slide.key.startsWith("top-post"))) continue;
+      if (layout === "minimal") {
+        slide.shape = "none";
+        slide.draw = (scene, t) => drawMinimal(scene, f, content, t);
+      } else {
+        slide.draw = (scene, t) => drawThreadsSlide(scene, f, review, content, t);
+      }
+    }
+  }
+
   const drawSummary = summaries[input.cardStyle];
   slides.push({ key: "summary", duration: 5.5, shape: "none", draw: drawSummary });
 
@@ -1559,6 +1580,420 @@ export function buildStory(input: {
     year: review.year,
     drawSummary,
   };
+}
+
+// ── Alternative layouts ───────────────────────────────────────────────
+
+/** What one slide says, independent of how a layout draws it. */
+interface SlideContent {
+  kicker: string;
+  /** The headline: a figure or a word. `count` animates it from zero. */
+  figure: string;
+  count?: (p: number) => string;
+  unit?: string;
+  /** A line or paragraph under the headline: a subtitle, a description, a post. */
+  note?: { text: string; strong?: boolean };
+  facts: Array<[string, string]>;
+  /** Ranked rows, for the top posts. */
+  list?: Array<{ title: string; meta: string }>;
+}
+
+function slideContents(
+  review: YearReview,
+  labels: StoryLabels,
+  f: StoryFormat,
+): Record<string, SlideContent> {
+  const big = (n: number) => (n >= 100_000 ? f.compact(n) : f.number(n));
+  const days = (n: number) => fill(labels.days, { count: f.number(n) });
+  const year = String(review.year);
+  const out: Record<string, SlideContent> = {};
+  out.intro = {
+    kicker: labels.yearInReview,
+    figure: year,
+    note: { text: labels.onThreads, strong: true },
+    facts: review.isComplete
+      ? []
+      : [[review.username, fill(labels.soFar, { date: f.date(review.through) })]],
+  };
+  out.posts = {
+    kicker: labels.postsKicker,
+    figure: f.number(review.posts),
+    count: (p) => f.number(Math.round(review.posts * p)),
+    unit: labels.postsUnit,
+    facts: [
+      [labels.streak, days(review.longestStreak)],
+      [labels.activeDays, f.number(review.activeDays)],
+    ],
+  };
+  out.views = {
+    kicker: labels.viewsKicker,
+    figure: big(review.totals.views),
+    unit: labels.viewsUnit,
+    facts: [
+      [labels.likes, f.number(review.totals.likes)],
+      [labels.replies, f.number(review.totals.replies)],
+      [labels.reposts, f.number(review.totals.reposts)],
+      [labels.shares, f.number(review.totals.shares)],
+    ],
+  };
+  if (review.bestMonth !== null) {
+    const month = review.monthly[review.bestMonth - 1]!;
+    out.months = {
+      kicker: labels.bestMonthKicker,
+      figure: f.month(review.bestMonth),
+      note: { text: fill(labels.bestMonthViews, { count: f.number(month.views) }) },
+      facts: [
+        [labels.statPosts, f.number(month.posts)],
+        [labels.statViews, f.number(month.views)],
+      ],
+    };
+  }
+  const [top] = review.topPosts;
+  if (top) {
+    out["top-post"] = {
+      kicker: labels.topPostBadge.replace("{year}", year),
+      figure: f.number(top.views),
+      count: (p) => f.number(Math.round(top.views * p)),
+      unit: labels.views,
+      note: { text: top.text, strong: true },
+      facts: [
+        [labels.likes, f.number(top.likes)],
+        [labels.replies, f.number(top.replies)],
+        [labels.reposts, f.number(top.reposts)],
+      ],
+    };
+  }
+  if (review.topPosts.length > 1) {
+    out["top-posts"] = {
+      kicker: labels.topPostsKicker,
+      figure: "",
+      facts: [],
+      list: review.topPosts.map((post) => ({
+        title: post.text,
+        meta: `${f.date(post.date)} · ${fill(labels.viewsCount, { count: f.compact(post.views) })}`,
+      })),
+    };
+  }
+  const followers = review.followers;
+  if (followers) {
+    const sign = followers.net >= 0 ? "+" : "−";
+    out.followers = {
+      kicker: followers.net >= 0 ? labels.followersKicker : labels.followersKickerDown,
+      figure: `${sign}${f.number(Math.abs(followers.net))}`,
+      count: (p) => `${sign}${f.number(Math.round(Math.abs(followers.net) * p))}`,
+      unit: labels.followersUnit,
+      facts: [
+        [
+          `${f.date(followers.from)} – ${f.date(followers.to)}`,
+          fill(labels.followersRange, {
+            start: f.number(followers.start),
+            end: f.number(followers.end),
+          }),
+        ],
+      ],
+    };
+  }
+  const habits = review.habits;
+  if (habits.topHour !== null) {
+    const facts: Array<[string, string]> = [];
+    if (habits.topWeekday !== null) facts.push([labels.favoriteDay, f.weekday(habits.topWeekday)]);
+    if (habits.bestHour !== null) facts.push([labels.bestHour, f.hour(habits.bestHour)]);
+    out.habits = { kicker: labels.habitsKicker, figure: f.hour(habits.topHour), facts };
+  }
+  if (review.persona) {
+    const persona = labels.personas[review.persona];
+    const facts: Array<[string, string]> = [[labels.statStreak, days(review.longestStreak)]];
+    if (habits.topHour !== null) facts.unshift([labels.statTopHour, f.hour(habits.topHour)]);
+    out.persona = {
+      kicker: labels.personaKicker,
+      figure: persona.name,
+      note: { text: persona.description },
+      facts,
+    };
+  }
+  return out;
+}
+
+function hairline(scene: Scene, x: number, y: number, w: number, colour: string) {
+  scene.ctx.fillStyle = colour;
+  scene.ctx.fillRect(x, y, w, 2);
+}
+
+/**
+ * Minimal: type alone on the slide colour. A kicker, one oversized headline,
+ * then the supporting figures as ruled rows, the block centred in the frame.
+ */
+function drawMinimal(scene: Scene, f: StoryFormat, c: SlideContent, t: number) {
+  const size = 300;
+  const unit = c.unit ? unitPlacement(scene, c.figure, size, c.unit, 96) : null;
+  const noteSize = c.note?.strong ? 72 : 52;
+  const noteLines = c.note
+    ? balance(scene, f, c.note.text, {
+        size: noteSize,
+        weight: c.note.strong ? 700 : 400,
+        maxWidth: CONTENT,
+        maxLines: c.list ? 2 : 5,
+      })
+    : [];
+  const noteLeading = noteSize * 1.3;
+  const listRow = 170;
+
+  const kickerH = 90;
+  const figureH = c.figure ? size * 0.78 : 0;
+  const unitH = unit && !unit.inline ? 120 : 0;
+  const noteH = noteLines.length ? 50 + noteLines.length * noteLeading : 0;
+  const factsH = c.facts.length ? 90 + c.facts.length * 120 : 0;
+  const listH = c.list ? c.list.length * listRow : 0;
+  const total = kickerH + figureH + unitH + noteH + factsH + listH;
+  let y = Math.max(240, (H - total) / 2);
+
+  const kickerY = y + 40;
+  rise(scene, beat(t, 0.1), () => label(scene, c.kicker, M, kickerY, { size: 40 }));
+  y += kickerH;
+
+  if (c.figure) {
+    const baseline = y + figureH;
+    const value = c.count ? c.count(beat(t, 0.25, 1.3)) : c.figure;
+    reveal(scene, beat(t, 0.2, 0.6), y - 40, baseline + 40, () =>
+      display(scene, value, M - 8, baseline, { size }),
+    );
+    if (c.unit && unit) {
+      rise(scene, beat(t, 0.5), () =>
+        unit.inline
+          ? display(scene, c.unit!, M - 8 + unit.dx, baseline, { size: 96 })
+          : display(scene, c.unit!, M, baseline + 110, { size: 96 }),
+      );
+    }
+    y = baseline + unitH;
+  }
+
+  if (noteLines.length) {
+    y += 50;
+    const top = y;
+    rise(scene, beat(t, 0.7), () =>
+      noteLines.forEach((line, i) =>
+        text(scene, line, M, top + noteSize + i * noteLeading, {
+          size: noteSize,
+          weight: c.note!.strong ? 700 : 400,
+          color: c.note!.strong ? scene.colours.ink : scene.colours.sub,
+          tracking: c.note!.strong ? tightness(line, -0.02) : 0,
+        }),
+      ),
+    );
+    y += noteLines.length * noteLeading;
+  }
+
+  if (c.facts.length) {
+    y += 90;
+    c.facts.forEach(([name, value], i) => {
+      const row = y + i * 120;
+      rise(scene, beat(t, 0.9 + i * 0.12), () => {
+        hairline(scene, M, row, CONTENT, scene.theme.line);
+        label(scene, name, M, row + 78, { size: 34, maxWidth: CONTENT * 0.55 });
+        display(scene, value, W - M, row + 82, {
+          size: 56,
+          align: "right",
+          maxWidth: CONTENT * 0.45,
+        });
+      });
+    });
+    y += c.facts.length * 120;
+  }
+
+  c.list?.forEach((item, i) => {
+    const row = y + i * listRow;
+    rise(scene, beat(t, 0.4 + i * 0.14), () => {
+      hairline(scene, M, row, CONTENT, scene.theme.line);
+      display(scene, String(i + 1), M, row + 96, { size: 72 });
+      const [title] = wrap(scene, f, item.title, {
+        size: 44,
+        weight: 600,
+        maxWidth: CONTENT - 110,
+        maxLines: 1,
+      });
+      text(scene, title ?? "", M + 110, row + 74, { size: 44, weight: 600 });
+      label(scene, item.meta, M + 110, row + 128, { size: 30 });
+    });
+  });
+}
+
+/**
+ * Threads: each slide is one post from the viewer, in the app's light or
+ * dark surface. The kicker is the post's text, the headline sits under it,
+ * and the supporting figures read like a link preview attached to the post.
+ */
+function drawThreadsSlide(
+  scene: Scene,
+  f: StoryFormat,
+  review: YearReview,
+  c: SlideContent,
+  t: number,
+) {
+  const card = scene.theme.post;
+  const u = 2.7;
+  const pad = 20 * u;
+  const avatar = 36 * u;
+  const column = M + pad + avatar + 12 * u;
+  const width = M + CONTENT - pad - column;
+  const body = 17 * u;
+  const leading = 24 * u;
+  const size = 190;
+
+  const kickerLines = wrap(scene, f, c.kicker, { size: body, maxWidth: width, maxLines: 3 });
+  const unit = c.unit ? unitPlacementIn(scene, c.figure, size, c.unit, 72, width) : null;
+  const noteLines = c.note
+    ? balance(scene, f, c.note.text, {
+        size: body,
+        weight: c.note.strong ? 600 : 400,
+        maxWidth: width,
+        maxLines: 4,
+      })
+    : [];
+  const factRow = 34 * u;
+
+  // Measured top to bottom, then the card is centred in the frame.
+  const headerH = 24 * u;
+  const kickerH = kickerLines.length * leading;
+  const figureH = c.figure ? 16 * u + size * 0.78 + (unit && !unit.inline ? 100 : 0) : 0;
+  const noteH = noteLines.length ? 12 * u + noteLines.length * leading : 0;
+  const factsH = c.facts.length ? 16 * u + c.facts.length * factRow : 0;
+  const actionsH = 18 * u + 20 * u;
+  const height = pad + headerH + kickerH + figureH + noteH + factsH + actionsH + pad;
+  const y0 = Math.max(220, (H - height) / 2);
+
+  grow(scene, pop(t, 0.1, 0.7), W / 2, y0 + height / 2, () => {
+    const { ctx } = scene;
+    block(scene, M, y0, CONTENT, height, card.bg, 18 * u);
+    if (card.border) {
+      roundRect(scene, M, y0, CONTENT, height, 18 * u);
+      ctx.strokeStyle = card.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    const top = y0 + pad;
+    monogram(
+      scene,
+      review.username,
+      M + pad + avatar / 2,
+      top + avatar / 2,
+      avatar / 2,
+      card.avatar,
+    );
+    icon(scene, "more", M + CONTENT - pad - 20 * u, top + 1 * u, 20 * u, card.ink);
+    const handle = text(scene, review.username, column, top + 15 * u, {
+      size: 15 * u,
+      weight: 600,
+      color: card.ink,
+      maxWidth: width * 0.7,
+    });
+    text(scene, String(review.year), column + handle + 8 * u, top + 15 * u, {
+      size: 15 * u,
+      weight: 400,
+      color: card.sub,
+    });
+
+    let y = top + headerH;
+    kickerLines.forEach((line, i) =>
+      text(scene, line, column, y + 17 * u + i * leading, {
+        size: body,
+        weight: 400,
+        color: card.ink,
+        maxWidth: width,
+        tracking: tightness(line, 0),
+      }),
+    );
+    y += kickerH;
+
+    if (c.figure) {
+      const baseline = y + 16 * u + size * 0.78;
+      const value = c.count ? c.count(beat(t, 0.4, 1.3)) : c.figure;
+      rise(scene, beat(t, 0.35, 0.6), () =>
+        display(scene, value, column - 6, baseline, { size, color: card.ink, maxWidth: width }),
+      );
+      if (c.unit && unit) {
+        rise(scene, beat(t, 0.6), () =>
+          unit.inline
+            ? display(scene, c.unit!, column - 6 + unit.dx, baseline, { size: 72, color: card.ink })
+            : display(scene, c.unit!, column, baseline + 100, { size: 72, color: card.ink }),
+        );
+      }
+      y += figureH;
+    }
+
+    if (noteLines.length) {
+      y += 12 * u;
+      const noteTop = y;
+      rise(scene, beat(t, 0.8), () =>
+        noteLines.forEach((line, i) =>
+          text(scene, line, column, noteTop + 17 * u + i * leading, {
+            size: body,
+            weight: c.note!.strong ? 600 : 400,
+            color: c.note!.strong ? card.ink : card.sub,
+            maxWidth: width,
+          }),
+        ),
+      );
+      y += noteLines.length * leading;
+    }
+
+    if (c.facts.length) {
+      y += 16 * u;
+      const boxTop = y;
+      const boxH = c.facts.length * factRow;
+      rise(scene, beat(t, 1.0), () => {
+        roundRect(scene, column, boxTop, width, boxH, 12 * u);
+        ctx.strokeStyle = card.line;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        c.facts.forEach(([name, value], i) => {
+          const row = boxTop + i * factRow;
+          if (i > 0) hairline(scene, column, row, width, card.line);
+          text(scene, name, column + 14 * u, row + 21 * u, {
+            size: 14 * u,
+            weight: 400,
+            color: card.sub,
+            maxWidth: width * 0.55,
+          });
+          text(scene, value, column + width - 14 * u, row + 21 * u, {
+            size: 15 * u,
+            weight: 600,
+            color: card.ink,
+            align: "right",
+            maxWidth: width * 0.42,
+          });
+        });
+      });
+      y += boxH;
+    }
+
+    const actions = y + 18 * u;
+    let x = column - 2 * u;
+    for (const name of ["heart", "reply", "repost", "share"] as const) {
+      icon(scene, name, x, actions, 19 * u, card.ink);
+      x += 19 * u + 18 * u;
+    }
+  });
+}
+
+/** `unitPlacement` for a column that starts at `x = 0` and is `width` wide. */
+function unitPlacementIn(
+  scene: Scene,
+  figure: string,
+  size: number,
+  unit: string,
+  unitSize: number,
+  width: number,
+) {
+  const { ctx } = scene;
+  setFont(scene, size, 700, false, tightness(figure, -0.035));
+  const figureWidth = Math.min(ctx.measureText(figure).width, width);
+  setFont(scene, unitSize, 700, false, tightness(unit, -0.035));
+  const unitWidth = ctx.measureText(unit).width;
+  ctx.letterSpacing = "0px";
+  const gap = unitSize * 0.28;
+  return figureWidth + gap + unitWidth <= width
+    ? { inline: true, dx: figureWidth + gap }
+    : { inline: false, dx: 0 };
 }
 
 export function slideAt(story: Story, time: number) {

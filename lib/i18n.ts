@@ -672,6 +672,8 @@ export const dictionaries = {
       exportFailed: "Couldn't export.",
       unsupported:
         "This browser can't record video. Try a recent version of Chrome, Edge, Firefox or Safari, or save the summary image instead.",
+      storyLayout: "Layout",
+      storyLayouts: { classic: "Classic", minimal: "Minimal", threads: "Threads" },
       cardStyle: "Card style",
       cardStyles: { grid: "Grid", list: "List", bold: "Bold" },
       colours: "Colours",
@@ -1492,6 +1494,8 @@ export const dictionaries = {
       exportFailed: "無法匯出。",
       unsupported:
         "這個瀏覽器無法錄製影片。請改用新版的 Chrome、Edge、Firefox 或 Safari，或先儲存總結圖片。",
+      storyLayout: "排版",
+      storyLayouts: { classic: "經典", minimal: "極簡", threads: "Threads 貼文" },
       cardStyle: "總結卡版型",
       cardStyles: { grid: "格狀", list: "清單", bold: "大字" },
       colours: "配色",
@@ -2315,6 +2319,8 @@ export const dictionaries = {
       exportFailed: "書き出せませんでした。",
       unsupported:
         "このブラウザは動画を録画できません。最新の Chrome、Edge、Firefox、Safari を使うか、まとめ画像を保存してください。",
+      storyLayout: "レイアウト",
+      storyLayouts: { classic: "クラシック", minimal: "ミニマル", threads: "Threads 投稿" },
       cardStyle: "カードのスタイル",
       cardStyles: { grid: "グリッド", list: "リスト", bold: "ボールド" },
       colours: "カラー",
