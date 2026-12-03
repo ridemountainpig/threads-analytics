@@ -635,17 +635,10 @@ function TextReview({
   if (habits.topHour !== null) stats.push([labels.statTopHour, f.hour(habits.topHour)]);
   if (habits.bestHour !== null) stats.push([labels.bestHour, f.hour(habits.bestHour)]);
   if (followers) {
-    const sign = followers.net >= 0 ? "+" : "−";
-    const range = fill(labels.followersRange, {
-      start: f.number(followers.start),
-      end: f.number(followers.end),
-    });
     stats.push([
       labels.statFollowers,
-      `${sign}${f.number(Math.abs(followers.net))} (${range}, ${f.date(followers.from)} – ${f.date(followers.to)})`,
+      `${f.number(followers.count)} (${labels.followersAsOf} ${f.date(followers.asOf)})`,
     ]);
-    // The growth curve's evenly spaced samples, in order.
-    stats.push([labels.statFollowers, followers.series.map(f.number).join(" → ")]);
   }
   // The calendar's days with posts, per month: day of month, with the count past one.
   const activeDays = review.monthly.map((_, month) => {

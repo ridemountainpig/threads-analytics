@@ -1084,25 +1084,14 @@ export function buildStory(input: {
       shape: "rings",
       draw(scene, t) {
         const { ctx } = scene;
-        rise(scene, beat(t, 0.1), () =>
-          label(
-            scene,
-            followers.net >= 0 ? labels.followersKicker : labels.followersKickerDown,
-            M,
-            380,
-            { size: 32 },
-          ),
-        );
-        const net = Math.round(followers.net * beat(t, 0.25, 1.4));
+        rise(scene, beat(t, 0.1), () => label(scene, labels.followersKicker, M, 380, { size: 32 }));
+        const count = big(Math.round(followers.count * beat(t, 0.25, 1.4)));
         reveal(scene, beat(t, 0.2, 0.6), 380, 690, () =>
-          display(scene, `${net >= 0 ? "+" : "−"}${f.number(Math.abs(net))}`, M - 8, 670, {
-            size: 300,
-          }),
+          display(scene, count, M - 8, 670, { size: 300 }),
         );
-        const sign = followers.net >= 0 ? "+" : "−";
         const followersUnit = unitPlacement(
           scene,
-          `${sign}${f.number(Math.abs(followers.net))}`,
+          big(followers.count),
           300,
           labels.followersUnit,
           96,
@@ -1112,81 +1101,21 @@ export function buildStory(input: {
             ? display(scene, labels.followersUnit, M - 8 + followersUnit.dx, 670, { size: 96 })
             : display(scene, labels.followersUnit, M, 780, { size: 96 }),
         );
-        const panel = scene.tile(0);
-        const top = 870;
-        const height = 760;
-        grow(scene, pop(t, 0.7), W / 2, top + height / 2, () => {
-          block(scene, M, top, CONTENT, height, panel.bg, 48);
-          const series = followers.series;
-          const min = Math.min(...series);
-          const span = Math.max(Math.max(...series) - min, 1);
-          const x0 = M + 50;
-          const w = CONTENT - 100;
-          const y0 = top + 170;
-          const y1 = top + height - 150;
-          const point = (i: number) =>
-            [
-              x0 + (i / (series.length - 1)) * w,
-              y1 - ((series[i]! - min) / span) * (y1 - y0),
-            ] as const;
-          const p = beat(t, 0.9, 1.6);
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, x0 + w * p + 20, H);
-          ctx.clip();
-          ctx.beginPath();
-          series.forEach((_, i) => {
-            const [x, y] = point(i);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.lineTo(x0 + w, y1);
-          ctx.lineTo(x0, y1);
-          ctx.closePath();
-          ctx.save();
-          ctx.globalAlpha *= 0.2;
-          ctx.fillStyle = panel.ink;
-          ctx.fill();
-          ctx.restore();
-          ctx.beginPath();
-          series.forEach((_, i) => {
-            const [x, y] = point(i);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.lineWidth = 12;
-          ctx.lineJoin = "round";
-          ctx.lineCap = "round";
-          ctx.strokeStyle = panel.ink;
-          ctx.stroke();
-          ctx.restore();
-          if (p >= 1) {
-            const [x, y] = point(series.length - 1);
-            ctx.beginPath();
-            ctx.arc(x, y, 22, 0, Math.PI * 2);
-            ctx.fillStyle = scene.tile(1).bg;
-            ctx.fill();
-            ctx.lineWidth = 6;
-            ctx.strokeStyle = panel.ink;
-            ctx.stroke();
-          }
-          label(scene, f.date(followers.from), x0, top + 76, { color: panel.ink, size: 24 });
-          label(scene, f.date(followers.to), x0 + w, top + 76, {
-            color: panel.ink,
-            size: 24,
-            align: "right",
-          });
-          display(
+        // The API reports only today's total, so the slide dates it rather
+        // than drawing a growth curve it has no history for.
+        grow(scene, pop(t, 0.9), W / 2, 870 + 170, () =>
+          statTile(
             scene,
-            fill(labels.followersRange, {
-              start: f.number(followers.start),
-              end: f.number(followers.end),
-            }),
-            x0,
-            top + height - 50,
-            { size: 60, color: panel.ink, maxWidth: w },
-          );
-        });
+            scene.tile(0),
+            M,
+            870,
+            CONTENT,
+            340,
+            labels.followersAsOf,
+            f.date(followers.asOf),
+            110,
+          ),
+        );
       },
     });
   }
@@ -1343,10 +1272,9 @@ export function buildStory(input: {
     bestDay: habits.topWeekday === null ? "—" : f.weekday(habits.topWeekday),
     topHour: habits.topHour === null ? "—" : f.hour(habits.topHour),
     persona: personaLabels?.name ?? "—",
-    followers:
-      followers && followers.net > 0
-        ? ([labels.statFollowers, `+${f.number(followers.net)}`] as const)
-        : ([labels.statActiveDays, f.number(review.activeDays)] as const),
+    followers: followers
+      ? ([labels.statFollowers, big(followers.count)] as const)
+      : ([labels.statActiveDays, f.number(review.activeDays)] as const),
   };
 
   const header = (scene: Scene, y: number, ink: string, sub: string, avatar: Swatch) => {
@@ -1688,21 +1616,12 @@ function slideContents(
   }
   const followers = review.followers;
   if (followers) {
-    const sign = followers.net >= 0 ? "+" : "−";
     out.followers = {
-      kicker: followers.net >= 0 ? labels.followersKicker : labels.followersKickerDown,
-      figure: `${sign}${f.number(Math.abs(followers.net))}`,
-      count: (p) => `${sign}${f.number(Math.round(Math.abs(followers.net) * p))}`,
+      kicker: labels.followersKicker,
+      figure: big(followers.count),
+      count: (p) => big(Math.round(followers.count * p)),
       unit: labels.followersUnit,
-      facts: [
-        [
-          `${f.date(followers.from)} – ${f.date(followers.to)}`,
-          fill(labels.followersRange, {
-            start: f.number(followers.start),
-            end: f.number(followers.end),
-          }),
-        ],
-      ],
+      facts: [[labels.followersAsOf, f.date(followers.asOf)]],
     };
   }
   const habits = review.habits;

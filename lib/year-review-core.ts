@@ -95,15 +95,11 @@ export interface YearReview {
     /** The hour whose posts had the highest median views, once enough posts back it. */
     bestHour: number | null;
   };
-  followers: {
-    start: number;
-    end: number;
-    net: number;
-    from: string;
-    to: string;
-    /** Evenly sampled counts from `from` to `to`, for the growth curve. */
-    series: number[];
-  } | null;
+  /**
+   * The follower count as the Threads API reports it right now. The API keeps
+   * no history, so this is a total on `asOf`, not growth over the year.
+   */
+  followers: { count: number; asOf: string } | null;
 }
 
 const TOP_POSTS = 5;
@@ -113,7 +109,6 @@ const STREAK_PERSONA_DAYS = 30;
 const CONVERSATION_RATIO = 0.4;
 const CONVERSATION_MIN_REPLIES = 50;
 const PREVIEW_LENGTH = 160;
-const SERIES_POINTS = 60;
 /** Posts an hour needs before its median can be called the best. */
 const BEST_HOUR_MIN_POSTS = 3;
 const BEST_HOUR_MIN_TOTAL = 12;
@@ -174,20 +169,12 @@ function longestRun(dateKeys: string[]) {
   return longest;
 }
 
-function sample(values: number[], points: number) {
-  if (values.length <= points) return values;
-  return Array.from(
-    { length: points },
-    (_, i) => values[Math.round((i * (values.length - 1)) / (points - 1))]!,
-  );
-}
-
 export function computeYearReview(input: {
   year: number;
   username: string;
   posts: YearReviewPost[];
-  /** Daily follower counts keyed by calendar day, sorted by date. */
-  snapshots: Array<{ date: string; followers: number }>;
+  /** The follower count read from the API at `now`, when it could be read. */
+  followersCount?: number | null;
   timezone: string;
   now?: Date;
 }): YearReview {
@@ -237,24 +224,9 @@ export function computeYearReview(input: {
       reposts: post.reposts,
     }));
 
-  // Each snapshot holds its day's closing count, so the year opens on the one
-  // dated the day before it when that sync happened.
-  const opening = input.snapshots.filter((s) => s.date < first).at(-1) ?? null;
-  const inYear = input.snapshots.filter((s) => s.date >= first && s.date <= last);
-  const curve = opening ? [opening, ...inYear] : inYear;
   const followers =
-    curve.length >= 2
-      ? {
-          start: curve[0]!.followers,
-          end: curve.at(-1)!.followers,
-          net: curve.at(-1)!.followers - curve[0]!.followers,
-          from: inYear[0]!.date,
-          to: curve.at(-1)!.date,
-          series: sample(
-            curve.map((s) => s.followers),
-            SERIES_POINTS,
-          ),
-        }
+    input.followersCount !== undefined && input.followersCount !== null
+      ? { count: input.followersCount, asOf: today }
       : null;
 
   const topHour = argMax(hourCounts);

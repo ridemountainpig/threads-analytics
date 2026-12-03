@@ -2,11 +2,11 @@ import Link from "next/link";
 import { getActiveAccount } from "@/lib/dashboard-data";
 import { NoAccountNotice } from "@/components/dashboard/no-account-notice";
 import { TokenExpiredNotice } from "@/components/dashboard/token-expired-notice";
-import { FirstSyncNotice } from "@/components/dashboard/first-sync-notice";
 import { dateLocales, getDictionary } from "@/lib/i18n-server";
 import { getServerTimezone } from "@/lib/server-timezone";
 import { getDateString } from "@/lib/analytics";
-import { listReviewYears, loadYearReview } from "@/lib/year-review";
+import { listReviewYearsFromApi, loadYearReviewFromApi } from "@/lib/year-review-api";
+import { TokenExpiredError } from "@/lib/threads-api";
 import { cn } from "@/lib/utils";
 import WrappedStory from "./wrapped-story";
 
@@ -43,29 +43,37 @@ export default async function WrappedPage({ searchParams }: PageProps) {
     );
   }
 
-  if (!account.syncState?.lastSyncedAt) {
-    return (
-      <FirstSyncNotice
-        labels={{
-          message: t.common.notSynced,
-          help: t.common.notSyncedHelp,
-          syncNow: t.common.syncNow,
-          syncing: t.sync.syncing,
-          inProgress: t.sync.inProgress,
-          tokenExpired: t.sync.tokenExpired,
-          failed: t.sync.failed,
-          synced: t.sync.synced,
-        }}
-      />
-    );
-  }
-
   const now = new Date();
   const currentYear = Number(getDateString(now, tz).slice(0, 4));
-  const years = await listReviewYears(account.id, tz, now);
-  const requested = Number(yearParam);
-  const year = years.includes(requested) ? requested : (years[0] ?? currentYear);
-  const review = await loadYearReview({ account, year, timezone: tz, now });
+  // Read live from the Threads API, not from the synced database.
+  let loaded;
+  try {
+    const years = await listReviewYearsFromApi(account, tz, now);
+    const requested = Number(yearParam);
+    const year = years.includes(requested) ? requested : (years[0] ?? currentYear);
+    const review = await loadYearReviewFromApi({ account, year, timezone: tz, now });
+    loaded = { years, year, review };
+  } catch (err) {
+    if (err instanceof TokenExpiredError) {
+      return (
+        <TokenExpiredNotice
+          message={t.common.tokenExpired}
+          help={t.common.tokenExpiredHelp}
+          settingsLabel={t.common.settings}
+        />
+      );
+    }
+    console.warn("[wrapped] Threads API read failed:", err instanceof Error ? err.message : err);
+    return (
+      <div className="p-4 sm:p-6">
+        <div className="bg-card rounded-xl border p-8 text-center">
+          <p className="font-medium">{labels.apiError}</p>
+          <p className="text-muted-foreground mt-1 text-sm">{labels.apiErrorHelp}</p>
+        </div>
+      </div>
+    );
+  }
+  const { years, year, review } = loaded;
 
   const dateLocale = dateLocales[locale];
   const formatDate = (key: string) =>
@@ -81,10 +89,7 @@ export default async function WrappedPage({ searchParams }: PageProps) {
   const notes = [
     !review.isComplete && fill(labels.inProgress, { year, date: formatDate(review.through) }),
     fill(labels.dataNote, { year }),
-    review.followers
-      ? review.followers.from > `${year}-01-01` &&
-        fill(labels.followersNote, { date: formatDate(review.followers.from) })
-      : fill(labels.noFollowersNote, { year }),
+    review.followers && labels.followersNote,
   ].filter((note): note is string => Boolean(note));
 
   return (

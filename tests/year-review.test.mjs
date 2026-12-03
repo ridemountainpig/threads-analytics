@@ -21,12 +21,12 @@ function post(id, timestamp, views, fields = {}) {
   };
 }
 
-const review = (posts, snapshots = [], options = {}) =>
+const review = (posts, followersCount = null, options = {}) =>
   computeYearReview({
     year: 2026,
     username: "someone",
     posts,
-    snapshots,
+    followersCount,
     timezone: TZ,
     now: NOW,
     ...options,
@@ -86,34 +86,17 @@ test("too few posts leave the best hour unclaimed", () => {
   assert.equal(review([post("a", "2026-03-01T01:00:00Z", 10)]).habits.bestHour, null);
 });
 
-test("follower growth opens on the snapshot from the day before the year", () => {
-  const result = review(
-    [post("a", "2026-03-01T01:00:00Z", 10)],
-    [
-      { date: "2025-12-30", followers: 90 },
-      { date: "2025-12-31", followers: 100 },
-      { date: "2026-01-01", followers: 110 },
-      { date: "2026-12-01", followers: 250 },
-    ],
-  );
-  assert.deepEqual(
-    { start: result.followers.start, end: result.followers.end, net: result.followers.net },
-    { start: 100, end: 250, net: 150 },
-  );
-  assert.equal(result.followers.from, "2026-01-01");
-  assert.deepEqual(result.followers.series, [100, 110, 250]);
+test("followers are the API's current total, dated today", () => {
+  const result = review([post("a", "2026-03-01T01:00:00Z", 10)], 8820);
+  assert.deepEqual(result.followers, { count: 8820, asOf: "2026-12-02" });
 });
 
-test("one synced day is not a growth curve", () => {
-  const result = review(
-    [post("a", "2026-03-01T01:00:00Z", 10)],
-    [{ date: "2026-11-01", followers: 5 }],
-  );
-  assert.equal(result.followers, null);
+test("no follower count leaves the followers slide out", () => {
+  assert.equal(review([post("a", "2026-03-01T01:00:00Z", 10)]).followers, null);
 });
 
 test("a finished year runs through December 31", () => {
-  const result = review([post("a", "2025-03-01T01:00:00Z", 10)], [], { year: 2025 });
+  const result = review([post("a", "2025-03-01T01:00:00Z", 10)], null, { year: 2025 });
   assert.equal(result.isComplete, true);
   assert.equal(result.through, "2025-12-31");
 });
