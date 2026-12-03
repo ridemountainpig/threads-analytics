@@ -162,6 +162,15 @@ export async function refreshLongLivedToken(accessToken: string): Promise<Refres
   };
 }
 
+/** The profile picture's URL on the Threads CDN, or null when there is none. */
+export async function getProfilePictureUrl(accessToken: string): Promise<string | null> {
+  const data = await apiGet<{ threads_profile_picture_url?: string }>("/me", {
+    fields: "threads_profile_picture_url",
+    access_token: accessToken,
+  });
+  return data.threads_profile_picture_url || null;
+}
+
 export async function getUser(accessToken: string): Promise<ThreadsUser> {
   const data = await apiGet<{ id: string; username: string }>("/me", {
     fields: "id,username",

@@ -56,6 +56,7 @@ const CJK_FALLBACK =
 const PREVIEW_SCALE = 2 / 3;
 /** How far before a slide's end its settled frame is drawn (past the fade-out). */
 const FRAME_BEFORE_END = 0.35;
+const APP_ICON = "/icon-maskable-512x512.png";
 
 function useStoryFormat(locale: string): StoryFormat {
   return useMemo(() => {
@@ -152,12 +153,34 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+/** `src` decoded into an image the canvas can draw, or null until it loads (or if it fails). */
+function useLoadedImage(src: string | null) {
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    let live = true;
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      if (live) setImage(img);
+    };
+    img.src = src;
+    return () => {
+      live = false;
+    };
+  }, [src]);
+  return src ? image : null;
+}
+
 export default function WrappedStory({
   review,
+  avatar,
   labels,
   dateLocale,
 }: {
   review: YearReview;
+  /** The Threads profile picture as a data URL, so the canvas stays exportable. */
+  avatar: string | null;
   labels: Dictionary["wrapped"];
   dateLocale: string;
 }) {
@@ -172,6 +195,10 @@ export default function WrappedStory({
   const [storedLayout, setLayout] = useStoredChoice("wrapped:layout", parseLayout);
   const layout = storedLayout ?? "classic";
 
+  const avatarImage = useLoadedImage(avatar);
+  // The full-bleed (maskable) icon, so the circular crop shows no corners.
+  const logoImage = useLoadedImage(APP_ICON);
+
   const story = useMemo<Story | null>(() => {
     if (fonts === null) return null;
     return buildStory({
@@ -182,8 +209,10 @@ export default function WrappedStory({
       fonts,
       cardStyle,
       layout,
+      avatar: avatarImage,
+      logo: logoImage,
     });
-  }, [review, labels.slides, format, fonts, colourway, cardStyle, layout]);
+  }, [review, labels.slides, format, fonts, colourway, cardStyle, layout, avatarImage, logoImage]);
 
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -569,28 +598,30 @@ export default function WrappedStory({
           ) : (
             <p className="text-muted-foreground text-sm">{labels.unsupported}</p>
           )}
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={saveImage}
-            disabled={!story || recording !== null}
-          >
-            <ImageDown data-icon="inline-start" />
-            {labels.saveImage}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={saveSlide}
-            disabled={!story || recording !== null}
-          >
-            {canShareFiles ? (
-              <Share data-icon="inline-start" />
-            ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={saveImage}
+              disabled={!story || recording !== null}
+            >
               <ImageDown data-icon="inline-start" />
-            )}
-            {canShareFiles ? labels.shareSlide : labels.saveSlide}
-          </Button>
+              {labels.saveImage}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={saveSlide}
+              disabled={!story || recording !== null}
+            >
+              {canShareFiles ? (
+                <Share data-icon="inline-start" />
+              ) : (
+                <ImageDown data-icon="inline-start" />
+              )}
+              {canShareFiles ? labels.shareSlide : labels.saveSlide}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

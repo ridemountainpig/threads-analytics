@@ -193,6 +193,10 @@ export interface StoryFonts {
 interface Scene {
   ctx: CanvasRenderingContext2D;
   fonts: StoryFonts;
+  /** The viewer's profile picture, loaded; avatars fall back to a monogram without it. */
+  avatar: CanvasImageSource | null;
+  /** The app's icon, loaded; the footer falls back to a dot without it. */
+  logo: CanvasImageSource | null;
   colours: SlideColours;
   theme: StoryTheme;
   /** The slide's own turn through the tiles, so neighbouring slides differ. */
@@ -216,6 +220,8 @@ export interface Story {
   duration: number;
   theme: StoryTheme;
   fonts: StoryFonts;
+  avatar: CanvasImageSource | null;
+  logo: CanvasImageSource | null;
   username: string;
   year: number;
   /** Paints the summary card alone, for the still image. */
@@ -500,6 +506,21 @@ function calendar(
 /** A round avatar with the handle's initial and Threads' hairline ring. */
 function monogram(scene: Scene, username: string, x: number, y: number, r: number, s: Swatch) {
   const { ctx } = scene;
+  if (scene.avatar) {
+    // The profile picture, cropped to the circle, with the same faint ring.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(scene.avatar, x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(1.5, r * 0.04);
+    ctx.strokeStyle = "rgba(127, 127, 127, 0.3)";
+    ctx.stroke();
+    return;
+  }
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = s.bg;
@@ -718,6 +739,10 @@ export function buildStory(input: {
   fonts: StoryFonts;
   cardStyle: CardStyle;
   layout?: StoryLayout;
+  /** The profile picture, already loaded, drawn wherever the viewer's avatar appears. */
+  avatar?: CanvasImageSource | null;
+  /** The app's full-bleed icon, cropped to a circle beside the footer's name. */
+  logo?: CanvasImageSource | null;
 }): Story {
   const { review, labels, format: f, theme } = input;
   const slides: Slide[] = [];
@@ -1294,7 +1319,20 @@ export function buildStory(input: {
   };
 
   const footer = (scene: Scene, ink: string) => {
-    label(scene, `● ${labels.brand}`, M, H - 90, { color: ink, size: 24 });
+    if (scene.logo) {
+      // The app icon as a small round badge, sitting on the line's x-height.
+      const r = 22;
+      const { ctx } = scene;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(M + r, H - 90 - 9, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(scene.logo, M, H - 90 - 9 - r, r * 2, r * 2);
+      ctx.restore();
+      label(scene, labels.brand, M + r * 2 + 14, H - 90, { color: ink, size: 24 });
+    } else {
+      label(scene, `● ${labels.brand}`, M, H - 90, { color: ink, size: 24 });
+    }
     label(scene, `${labels.yearInReview} ${year}`, W - M, H - 90, {
       color: ink,
       size: 24,
@@ -1512,6 +1550,8 @@ export function buildStory(input: {
     duration,
     theme,
     fonts: input.fonts,
+    avatar: input.avatar ?? null,
+    logo: input.logo ?? null,
     username: review.username,
     year: review.year,
     drawSummary,
@@ -1853,14 +1893,19 @@ function drawThreadsFeed(
   const unit = c.unit ? unitPlacementIn(scene, c.figure, size, c.unit, 80, innerW) : null;
   const factRow = 86;
   const kickerH = post ? 70 : 0;
-  const figureH = size * 0.8 + (unit && !unit.inline ? 100 : 0);
+  // A unit set below the figure clears the comma and descenders above it.
+  const unitBelow = 124;
+  const figureH = size * 0.8 + (unit && !unit.inline ? unitBelow + 10 : 0);
   const factsH = c.facts.length ? 40 + c.facts.length * factRow : 0;
   const mediaH = inset + kickerH + figureH + factsH + inset + 10;
 
   const headerH = 21 * u;
   const textH = lines.length * leading + lines.filter((l) => l.gap).length * 10 * u;
-  const height = 14 * u + headerH + textH + 10 * u + mediaH + 12 * u + 20 * u + 14 * u;
-  const y0 = Math.max(220, (H - height) / 2 - 40);
+  // The action row gets the same air above and below it, as in the feed.
+  const actionGap = 14 * u;
+  const actionH = 20 * u;
+  const height = 14 * u + headerH + textH + 10 * u + mediaH + actionGap + actionH + actionGap;
+  const y0 = Math.max(200, (H - height) / 2 - 10);
 
   surface(y0, y0 + height);
   rise(scene, beat(t, 0.05, 0.5), () => {
@@ -1927,7 +1972,7 @@ function drawThreadsFeed(
         );
       else if (unit.inline)
         display(scene, u, x - 4 + unit.dx, baseline, { size: 80, color: tile.ink });
-      else display(scene, u, x, baseline + 96, { size: 80, color: tile.ink });
+      else display(scene, u, x, baseline + unitBelow, { size: 80, color: tile.ink });
     }
     y += figureH;
     if (c.facts.length) {
@@ -1959,14 +2004,16 @@ function drawThreadsFeed(
   });
 
   // The action row, with the post's own counts where it is a real post.
-  const actions = mediaTop + mediaH + 12 * u;
+  // A real post shows its own counts; every other slide is the year's post,
+  // so its row carries the year's totals.
+  const actions = mediaTop + mediaH + actionGap;
   rise(scene, beat(t, 0.9), () => {
     let x = column - 2 * u;
     const counts: Array<[IconName, number | null]> = [
-      ["heart", post?.likes ?? null],
-      ["reply", post?.replies ?? null],
-      ["repost", post?.reposts ?? null],
-      ["share", null],
+      ["heart", post ? post.likes : review.totals.likes],
+      ["reply", post ? post.replies : review.totals.replies],
+      ["repost", post ? post.reposts : review.totals.reposts],
+      ["share", post ? null : review.totals.shares],
     ];
     for (const [name, count] of counts) {
       icon(scene, name, x, actions, 19 * u, card.ink);
@@ -2020,6 +2067,8 @@ function sceneFor(ctx: CanvasRenderingContext2D, story: Story, index: number): S
   return {
     ctx,
     fonts: story.fonts,
+    avatar: story.avatar,
+    logo: story.logo,
     theme,
     colours: story.slides[index]?.colours ?? theme.slides[index % theme.slides.length]!,
     tile: (i) => theme.tiles[(i + index) % theme.tiles.length]!,
