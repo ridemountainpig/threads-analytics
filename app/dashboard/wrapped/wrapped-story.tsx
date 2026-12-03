@@ -516,15 +516,30 @@ function TextReview({
     [labels.likes, f.number(review.totals.likes)],
     [labels.replies, f.number(review.totals.replies)],
     [labels.reposts, f.number(review.totals.reposts)],
+    [labels.shares, f.number(review.totals.shares)],
     [labels.statActiveDays, f.number(review.activeDays)],
     [labels.statStreak, fill(labels.days, { count: f.number(review.longestStreak) })],
   ];
-  if (review.bestMonth !== null) stats.push([labels.statBestMonth, f.month(review.bestMonth)]);
+  if (review.bestMonth !== null) {
+    const views = review.monthly[review.bestMonth - 1]!.views;
+    stats.push([
+      labels.statBestMonth,
+      `${f.month(review.bestMonth)}, ${fill(labels.bestMonthViews, { count: f.number(views) })}`,
+    ]);
+  }
   if (habits.topWeekday !== null) stats.push([labels.statBestDay, f.weekday(habits.topWeekday)]);
   if (habits.topHour !== null) stats.push([labels.statTopHour, f.hour(habits.topHour)]);
+  if (habits.bestHour !== null) stats.push([labels.bestHour, f.hour(habits.bestHour)]);
   if (followers) {
     const sign = followers.net >= 0 ? "+" : "−";
-    stats.push([labels.statFollowers, `${sign}${f.number(Math.abs(followers.net))}`]);
+    const range = fill(labels.followersRange, {
+      start: f.number(followers.start),
+      end: f.number(followers.end),
+    });
+    stats.push([
+      labels.statFollowers,
+      `${sign}${f.number(Math.abs(followers.net))} (${range}, ${f.date(followers.from)} – ${f.date(followers.to)})`,
+    ]);
   }
   if (persona) stats.push([labels.statPersona, `${persona.name}: ${persona.description}`]);
   return (
@@ -544,7 +559,9 @@ function TextReview({
             {review.topPosts.map((post) => (
               <li key={post.id}>
                 {post.text} ({f.date(post.date)},{" "}
-                {fill(labels.viewsCount, { count: f.number(post.views) })})
+                {fill(labels.viewsCount, { count: f.number(post.views) })}, {labels.likes}{" "}
+                {f.number(post.likes)}, {labels.replies} {f.number(post.replies)}, {labels.reposts}{" "}
+                {f.number(post.reposts)})
               </li>
             ))}
           </ol>
