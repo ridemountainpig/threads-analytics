@@ -1890,22 +1890,20 @@ function drawThreadsFeed(
   const leading = 21 * u;
   const rule = (y: number) => hairline(scene, margin, y, W - margin * 2, card.line);
 
-  // Drawn at once rather than animated: the column is the page, not content.
-  roundRect(scene, margin + 1, 190, W - margin * 2 - 2, H, 28 * u);
-  ctx.fillStyle = card.bg;
-  ctx.fill();
-  ctx.strokeStyle = card.line;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // The column is drawn at once rather than animated: it is the page, not
+  // content. It closes around what it holds, with the colourway showing below.
+  const surface = (top: number, bottom: number) => {
+    roundRect(scene, margin + 1, top, W - margin * 2 - 2, bottom - top, 20 * u);
+    ctx.fillStyle = card.bg;
+    ctx.fill();
+    ctx.strokeStyle = card.line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
 
   // Ranked posts: the feed as Threads draws it, row after row.
   if (c.list && c.posts) {
-    rise(scene, beat(t, 0.1), () =>
-      label(scene, c.kicker, edge, 260, { size: 38, color: card.sub }),
-    );
-    let y = 300;
-    c.posts.forEach((post, i) => {
-      const content: PostContent = {
+    const posts = c.posts.map((post, i): PostContent => ({
         username: review.username,
         date: f.date(post.date),
         text: post.text,
@@ -1913,26 +1911,43 @@ function drawThreadsFeed(
         replies: post.replies,
         reposts: post.reposts,
         corner: c.list![i]!.meta.split(" · ")[1],
-      };
-      const options = {
-        x: margin,
-        y,
-        w: W - margin * 2,
-        u: 2.4,
-        maxLines: 2,
-        colours: card,
-        avatar: card.avatar,
-        pad: inner,
-      };
-      const height = threadsPost(scene, f, content, { ...options, draw: false });
-      const top = y;
+    }));
+    const options = (y: number, scale: number) => ({
+      x: margin,
+      y,
+      w: W - margin * 2,
+      u: scale,
+      maxLines: 2,
+      colours: card,
+      avatar: card.avatar,
+      pad: inner,
+    });
+    const heading = 110;
+    const measure = (scale: number) =>
+      posts.reduce(
+        (sum, post) => sum + threadsPost(scene, f, post, { ...options(0, scale), draw: false }),
+        heading,
+      );
+    // The largest type at which the whole column clears the foot of the frame.
+    let scale = 2.4;
+    while (scale > 1.8 && measure(scale) > H - 170 - 90) scale -= 0.1;
+    const total = measure(scale);
+    const top = Math.max(170, (H - total) / 2);
+    surface(top, top + total);
+    rise(scene, beat(t, 0.1), () =>
+      label(scene, c.kicker, edge, top + 70, { size: 38, color: card.sub }),
+    );
+    let y = top + heading;
+    posts.forEach((post, i) => {
+      const o = options(y, scale);
+      const height = threadsPost(scene, f, post, { ...o, draw: false });
+      const at = y;
       rise(scene, beat(t, 0.3 + i * 0.15), () => {
-        rule(top);
-        threadsPost(scene, f, content, options);
+        rule(at);
+        threadsPost(scene, f, post, o);
       });
       y += height;
     });
-    rise(scene, beat(t, 0.3 + c.posts.length * 0.15), () => rule(y));
     return;
   }
 
@@ -1962,9 +1977,8 @@ function drawThreadsFeed(
   const height = 14 * u + headerH + textH + 10 * u + mediaH + 12 * u + 20 * u + 14 * u;
   const y0 = Math.max(220, (H - height) / 2 - 40);
 
+  surface(y0, y0 + height);
   rise(scene, beat(t, 0.05, 0.5), () => {
-    rule(y0);
-    rule(y0 + height);
     const top = y0 + 14 * u;
     monogram(scene, review.username, edge + avatar / 2, top + avatar / 2, avatar / 2, card.avatar);
     const handle = text(scene, review.username, column, top + 15 * u, {
