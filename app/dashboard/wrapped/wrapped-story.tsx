@@ -317,6 +317,7 @@ export default function WrappedStory({
             onKeyDown={onKeyDown}
             aria-label={`${slide + 1} / ${story?.slides.length ?? 0}`}
           />
+          <TextReview review={review} labels={labels.slides} format={format} />
           {/* Story grammar: tap the left third to go back, anywhere else to go on. */}
           {/* Pointer-only: the toolbar below carries the same actions for keyboards. */}
           <button
@@ -428,6 +429,7 @@ export default function WrappedStory({
               value={cardStyle}
               onChange={setCardStyle}
               label={labels.cardStyle}
+              disabled={recording !== null}
               options={CARD_STYLES.map((id) => ({ value: id, label: labels.cardStyles[id] }))}
             />
           </div>
@@ -487,6 +489,67 @@ export default function WrappedStory({
           </Button>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * The review as text, for screen readers: the canvas only paints pixels, so
+ * the same figures, persona and top posts are listed here, visually hidden.
+ */
+function TextReview({
+  review,
+  labels,
+  format: f,
+}: {
+  review: YearReview;
+  labels: Dictionary["wrapped"]["slides"];
+  format: StoryFormat;
+}) {
+  const fill = (template: string, values: Record<string, string>) =>
+    template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+  const persona = review.persona ? labels.personas[review.persona] : null;
+  const { habits, followers } = review;
+  const stats: Array<[string, string]> = [
+    [labels.statPosts, f.number(review.posts)],
+    [labels.statViews, f.number(review.totals.views)],
+    [labels.likes, f.number(review.totals.likes)],
+    [labels.replies, f.number(review.totals.replies)],
+    [labels.reposts, f.number(review.totals.reposts)],
+    [labels.statActiveDays, f.number(review.activeDays)],
+    [labels.statStreak, fill(labels.days, { count: f.number(review.longestStreak) })],
+  ];
+  if (review.bestMonth !== null) stats.push([labels.statBestMonth, f.month(review.bestMonth)]);
+  if (habits.topWeekday !== null) stats.push([labels.statBestDay, f.weekday(habits.topWeekday)]);
+  if (habits.topHour !== null) stats.push([labels.statTopHour, f.hour(habits.topHour)]);
+  if (followers) {
+    const sign = followers.net >= 0 ? "+" : "−";
+    stats.push([labels.statFollowers, `${sign}${f.number(Math.abs(followers.net))}`]);
+  }
+  if (persona) stats.push([labels.statPersona, `${persona.name}: ${persona.description}`]);
+  return (
+    <div className="sr-only">
+      <dl>
+        {stats.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {review.topPosts.length > 0 && (
+        <>
+          <p>{labels.topPosts}</p>
+          <ol>
+            {review.topPosts.map((post) => (
+              <li key={post.id}>
+                {post.text} ({f.date(post.date)},{" "}
+                {fill(labels.viewsCount, { count: f.number(post.views) })})
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   );
 }
