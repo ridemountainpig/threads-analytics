@@ -9,7 +9,7 @@
 // and action row), so a shared story reads as a Threads story. Colours come
 // from the dashboard's categorical series, so it still reads as this app.
 
-import type { Persona, YearReview } from "@/lib/year-review-core";
+import type { Persona, YearReview, YearReviewTopPost } from "@/lib/year-review-core";
 import type { Dictionary } from "@/lib/i18n";
 
 export const STORY_WIDTH = 1080;
@@ -205,6 +205,8 @@ interface Slide {
   key: string;
   duration: number;
   shape: Shape;
+  /** Overrides the colourway's turn, for layouts drawn on the app's own surface. */
+  colours?: SlideColours;
   draw(scene: Scene, t: number): void;
 }
 
@@ -667,18 +669,14 @@ function backgroundShape(scene: Scene, shape: Shape, time: number) {
   ctx.fillStyle = scene.theme.shape;
   ctx.strokeStyle = scene.theme.shape;
   if (shape === "burst") {
-    // A slow-turning star, mostly off the bottom-right corner.
-    const cx = W - 40;
-    const cy = H - 300;
-    const spin = time * 0.25;
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const r = i % 2 ? 250 : 430;
-      const a = spin + (i * Math.PI) / 12;
-      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
+    // A big "@", the handle mark every Threads profile starts with, turning
+    // slowly from the bottom-right corner.
+    ctx.translate(W - 60, H - 280);
+    ctx.rotate(-0.35 + Math.sin(time * 0.5) * 0.12);
+    ctx.font = `700 1000px ${scene.fonts.display}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("@", 0, 0);
   } else if (shape === "rings") {
     ctx.lineWidth = 46;
     for (let i = 0; i < 4; i++) {
@@ -1548,17 +1546,21 @@ export function buildStory(input: {
   const layout = input.layout ?? "classic";
   if (layout !== "classic") {
     const contents = slideContents(review, labels, f);
-    for (const slide of slides) {
+    slides.forEach((slide, index) => {
       const content = contents[slide.key];
-      // The top posts already read as Threads posts, so that layout keeps them.
-      if (!content || (layout === "threads" && slide.key.startsWith("top-post"))) continue;
+      if (!content) return;
+      slide.shape = "none";
       if (layout === "minimal") {
-        slide.shape = "none";
         slide.draw = (scene, t) => drawMinimal(scene, f, content, t);
       } else {
-        slide.draw = (scene, t) => drawThreadsSlide(scene, f, review, content, t);
+        // The feed itself: the app's light or dark surface, whatever the colourway.
+        // The colourway lives on in the attached image.
+        const media = theme.slides[index % theme.slides.length]!;
+        const { bg, ink, sub } = theme.post;
+        slide.colours = { bg, ink, sub };
+        slide.draw = (scene, t) => drawThreadsFeed(scene, f, review, content, media, t);
       }
-    }
+    });
   }
 
   const drawSummary = summaries[input.cardStyle];
@@ -1596,6 +1598,8 @@ interface SlideContent {
   facts: Array<[string, string]>;
   /** Ranked rows, for the top posts. */
   list?: Array<{ title: string; meta: string }>;
+  /** The posts themselves, where the slide is about them. */
+  posts?: YearReviewTopPost[];
 }
 
 function slideContents(
@@ -1656,6 +1660,7 @@ function slideContents(
       count: (p) => f.number(Math.round(top.views * p)),
       unit: labels.views,
       note: { text: top.text, strong: true },
+      posts: [top],
       facts: [
         [labels.likes, f.number(top.likes)],
         [labels.replies, f.number(top.replies)],
@@ -1668,6 +1673,7 @@ function slideContents(
       kicker: labels.topPostsKicker,
       figure: "",
       facts: [],
+      posts: review.topPosts,
       list: review.topPosts.map((post) => ({
         title: post.text,
         meta: `${f.date(post.date)} · ${fill(labels.viewsCount, { count: f.compact(post.views) })}`,
@@ -1818,159 +1824,210 @@ function drawMinimal(scene: Scene, f: StoryFormat, c: SlideContent, t: number) {
 }
 
 /**
- * Threads: each slide is one post from the viewer, in the app's light or
- * dark surface. The kicker is the post's text, the headline sits under it,
- * and the supporting figures read like a link preview attached to the post.
+ * Threads: each slide is the app's feed. The viewer's post carries the
+ * kicker as its text and the headline as an attached image in the slide's
+ * tile colour; ranked posts appear as the feed itself, rule between each.
  */
-function drawThreadsSlide(
+function drawThreadsFeed(
   scene: Scene,
   f: StoryFormat,
   review: YearReview,
   c: SlideContent,
+  media: Swatch,
   t: number,
 ) {
+  const { ctx } = scene;
   const card = scene.theme.post;
-  const u = 2.7;
-  const pad = 20 * u;
+  const u = 2.9;
+  const edge = 16 * u;
   const avatar = 36 * u;
-  const column = M + pad + avatar + 12 * u;
-  const width = M + CONTENT - pad - column;
-  const body = 17 * u;
-  const leading = 24 * u;
-  const size = 190;
+  const column = edge + avatar + 12 * u;
+  const width = W - edge - column;
+  const body = 15 * u;
+  const leading = 21 * u;
+  const rule = (y: number) => hairline(scene, 0, y, W, card.line);
 
-  const kickerLines = wrap(scene, f, c.kicker, { size: body, maxWidth: width, maxLines: 3 });
-  const unit = c.unit ? unitPlacementIn(scene, c.figure, size, c.unit, 72, width) : null;
-  const noteLines = c.note
-    ? balance(scene, f, c.note.text, {
-        size: body,
-        weight: c.note.strong ? 600 : 400,
-        maxWidth: width,
-        maxLines: 4,
-      })
-    : [];
-  const factRow = 34 * u;
+  // Ranked posts: the feed as Threads draws it, edge to edge.
+  if (c.list && c.posts) {
+    rise(scene, beat(t, 0.1), () => label(scene, c.kicker, edge, 260, { size: 38 }));
+    let y = 300;
+    c.posts.forEach((post, i) => {
+      const content: PostContent = {
+        username: review.username,
+        date: f.date(post.date),
+        text: post.text,
+        likes: post.likes,
+        replies: post.replies,
+        reposts: post.reposts,
+        corner: c.list![i]!.meta.split(" · ")[1],
+      };
+      const options = {
+        x: 0,
+        y,
+        w: W,
+        u: 2.4,
+        maxLines: 2,
+        colours: card,
+        avatar: card.avatar,
+        pad: edge,
+      };
+      const height = threadsPost(scene, f, content, { ...options, draw: false });
+      const top = y;
+      rise(scene, beat(t, 0.3 + i * 0.15), () => {
+        rule(top);
+        threadsPost(scene, f, content, options);
+      });
+      y += height;
+    });
+    rise(scene, beat(t, 0.3 + c.posts.length * 0.15), () => rule(y));
+    return;
+  }
 
-  // Measured top to bottom, then the card is centred in the frame.
-  const headerH = 24 * u;
-  const kickerH = kickerLines.length * leading;
-  const figureH = c.figure ? 16 * u + size * 0.78 + (unit && !unit.inline ? 100 : 0) : 0;
-  const noteH = noteLines.length ? 12 * u + noteLines.length * leading : 0;
-  const factsH = c.facts.length ? 16 * u + c.facts.length * factRow : 0;
-  const actionsH = 18 * u + 20 * u;
-  const height = pad + headerH + kickerH + figureH + noteH + factsH + actionsH + pad;
-  const y0 = Math.max(220, (H - height) / 2);
+  // One post: header, text, the attached image, then the action row.
+  const post = c.posts?.[0];
+  const paragraphs = post ? [post.text] : [c.kicker, ...(c.note ? [c.note.text] : [])];
+  const lines = paragraphs.flatMap((paragraph, i) =>
+    wrap(scene, f, paragraph, { size: body, maxWidth: width, maxLines: post ? 6 : 4 }).map(
+      (line, j) => ({ line, gap: i > 0 && j === 0 }),
+    ),
+  );
 
-  grow(scene, pop(t, 0.1, 0.7), W / 2, y0 + height / 2, () => {
-    const { ctx } = scene;
-    block(scene, M, y0, CONTENT, height, card.bg, 18 * u);
-    if (card.border) {
-      roundRect(scene, M, y0, CONTENT, height, 18 * u);
-      ctx.strokeStyle = card.border;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    const top = y0 + pad;
-    monogram(
-      scene,
-      review.username,
-      M + pad + avatar / 2,
-      top + avatar / 2,
-      avatar / 2,
-      card.avatar,
-    );
-    icon(scene, "more", M + CONTENT - pad - 20 * u, top + 1 * u, 20 * u, card.ink);
+  // The attached image: the headline and its figures on a tile.
+  const tile = media;
+  const inset = 28;
+  const innerW = width - inset * 2;
+  const size = 230;
+  const unit = c.unit ? unitPlacementIn(scene, c.figure, size, c.unit, 80, innerW) : null;
+  const factRow = 86;
+  const kickerH = post ? 70 : 0;
+  const figureH = size * 0.8 + (unit && !unit.inline ? 100 : 0);
+  const factsH = c.facts.length ? 40 + c.facts.length * factRow : 0;
+  const mediaH = inset + kickerH + figureH + factsH + inset + 10;
+
+  const headerH = 21 * u;
+  const textH = lines.length * leading + lines.filter((l) => l.gap).length * 10 * u;
+  const height = 14 * u + headerH + textH + 10 * u + mediaH + 12 * u + 20 * u + 14 * u;
+  const y0 = Math.max(220, (H - height) / 2 - 40);
+
+  rise(scene, beat(t, 0.05, 0.5), () => {
+    rule(y0);
+    rule(y0 + height);
+    const top = y0 + 14 * u;
+    monogram(scene, review.username, edge + avatar / 2, top + avatar / 2, avatar / 2, card.avatar);
     const handle = text(scene, review.username, column, top + 15 * u, {
       size: 15 * u,
       weight: 600,
       color: card.ink,
-      maxWidth: width * 0.7,
+      maxWidth: width * 0.6,
     });
-    text(scene, String(review.year), column + handle + 8 * u, top + 15 * u, {
-      size: 15 * u,
-      weight: 400,
-      color: card.sub,
-    });
-
+    text(
+      scene,
+      post ? f.date(post.date) : String(review.year),
+      column + handle + 8 * u,
+      top + 15 * u,
+      {
+        size: 15 * u,
+        weight: 400,
+        color: card.sub,
+      },
+    );
+    icon(scene, "more", W - edge - 20 * u, top + 1 * u, 20 * u, card.ink);
     let y = top + headerH;
-    kickerLines.forEach((line, i) =>
-      text(scene, line, column, y + 17 * u + i * leading, {
+    for (const { line, gap } of lines) {
+      if (gap) y += 10 * u;
+      text(scene, line, column, y + 15 * u, {
         size: body,
         weight: 400,
         color: card.ink,
         maxWidth: width,
         tracking: tightness(line, 0),
-      }),
-    );
-    y += kickerH;
-
-    if (c.figure) {
-      const baseline = y + 16 * u + size * 0.78;
-      const value = c.count ? c.count(beat(t, 0.4, 1.3)) : c.figure;
-      rise(scene, beat(t, 0.35, 0.6), () =>
-        display(scene, value, column - 6, baseline, { size, color: card.ink, maxWidth: width }),
-      );
-      if (c.unit && unit) {
-        rise(scene, beat(t, 0.6), () =>
-          unit.inline
-            ? display(scene, c.unit!, column - 6 + unit.dx, baseline, { size: 72, color: card.ink })
-            : display(scene, c.unit!, column, baseline + 100, { size: 72, color: card.ink }),
-        );
-      }
-      y += figureH;
+      });
+      y += leading;
     }
+  });
 
-    if (noteLines.length) {
-      y += 12 * u;
-      const noteTop = y;
-      rise(scene, beat(t, 0.8), () =>
-        noteLines.forEach((line, i) =>
-          text(scene, line, column, noteTop + 17 * u + i * leading, {
-            size: body,
-            weight: c.note!.strong ? 600 : 400,
-            color: c.note!.strong ? card.ink : card.sub,
-            maxWidth: width,
-          }),
-        ),
-      );
-      y += noteLines.length * leading;
+  const mediaTop = y0 + 14 * u + headerH + textH + 10 * u;
+  grow(scene, pop(t, 0.35, 0.7), column + width / 2, mediaTop + mediaH / 2, () => {
+    block(scene, column, mediaTop, width, mediaH, tile.bg, 14 * u);
+    roundRect(scene, column, mediaTop, width, mediaH, 14 * u);
+    ctx.strokeStyle = card.line;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const x = column + inset;
+    let y = mediaTop + inset;
+    if (post) {
+      text(scene, c.kicker, x, y + 44, {
+        size: 36,
+        weight: 600,
+        color: tile.ink,
+        maxWidth: innerW,
+      });
+      y += kickerH;
     }
-
+    const baseline = y + size * 0.8;
+    const value = c.count ? c.count(beat(t, 0.6, 1.3)) : c.figure;
+    display(scene, value, x - 4, baseline, { size, color: tile.ink, maxWidth: innerW });
+    if (c.unit && unit) {
+      if (unit.inline)
+        display(scene, c.unit, x - 4 + unit.dx, baseline, { size: 80, color: tile.ink });
+      else display(scene, c.unit, x, baseline + 96, { size: 80, color: tile.ink });
+    }
+    y += figureH;
     if (c.facts.length) {
-      y += 16 * u;
-      const boxTop = y;
-      const boxH = c.facts.length * factRow;
-      rise(scene, beat(t, 1.0), () => {
-        roundRect(scene, column, boxTop, width, boxH, 12 * u);
-        ctx.strokeStyle = card.line;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        c.facts.forEach(([name, value], i) => {
-          const row = boxTop + i * factRow;
-          if (i > 0) hairline(scene, column, row, width, card.line);
-          text(scene, name, column + 14 * u, row + 21 * u, {
-            size: 14 * u,
-            weight: 400,
-            color: card.sub,
-            maxWidth: width * 0.55,
-          });
-          text(scene, value, column + width - 14 * u, row + 21 * u, {
-            size: 15 * u,
-            weight: 600,
-            color: card.ink,
-            align: "right",
-            maxWidth: width * 0.42,
-          });
+      y += 40;
+      c.facts.forEach(([name, value], i) => {
+        const row = y + i * factRow;
+        ctx.save();
+        ctx.globalAlpha *= 0.25;
+        hairline(scene, x, row, innerW, tile.ink);
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha *= 0.75;
+        text(scene, name, x, row + 56, {
+          size: 30,
+          weight: 500,
+          color: tile.ink,
+          maxWidth: innerW * 0.55,
+        });
+        ctx.restore();
+        text(scene, value, x + innerW, row + 58, {
+          size: 40,
+          weight: 700,
+          color: tile.ink,
+          align: "right",
+          maxWidth: innerW * 0.45,
         });
       });
-      y += boxH;
     }
+  });
 
-    const actions = y + 18 * u;
+  // The action row, with the post's own counts where it is a real post.
+  const actions = mediaTop + mediaH + 12 * u;
+  rise(scene, beat(t, 0.9), () => {
     let x = column - 2 * u;
-    for (const name of ["heart", "reply", "repost", "share"] as const) {
+    const counts: Array<[IconName, number | null]> = [
+      ["heart", post?.likes ?? null],
+      ["reply", post?.replies ?? null],
+      ["repost", post?.reposts ?? null],
+      ["share", null],
+    ];
+    for (const [name, count] of counts) {
       icon(scene, name, x, actions, 19 * u, card.ink);
-      x += 19 * u + 18 * u;
+      x += 19 * u + 4 * u;
+      if (count) {
+        x += text(
+          scene,
+          count < 10_000 ? f.number(count) : f.compact(count),
+          x,
+          actions + 14.5 * u,
+          {
+            size: 13 * u,
+            weight: 400,
+            color: card.ink,
+          },
+        );
+      }
+      x += 14 * u;
     }
   });
 }
@@ -2007,7 +2064,7 @@ function sceneFor(ctx: CanvasRenderingContext2D, story: Story, index: number): S
     ctx,
     fonts: story.fonts,
     theme,
-    colours: theme.slides[index % theme.slides.length]!,
+    colours: story.slides[index]?.colours ?? theme.slides[index % theme.slides.length]!,
     tile: (i) => theme.tiles[(i + index) % theme.tiles.length]!,
   };
 }
