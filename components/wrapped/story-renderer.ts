@@ -19,8 +19,8 @@ const H = STORY_HEIGHT;
 const M = 80;
 const CONTENT = W - 2 * M;
 const GAP = 22;
-const FADE_IN = 0.3;
-const FADE_OUT = 0.25;
+/** Seconds over which a slide fades in over the previous one. */
+const CROSSFADE = 0.35;
 
 // ── Themes ────────────────────────────────────────────────────────────
 
@@ -447,6 +447,12 @@ function statTile(
   display(scene, value, x + 38, y + h - 44, { size, color: swatch.ink, maxWidth: w - 76 });
 }
 
+/** The column pitch of the calendar drawn `width` wide: its height is seven of these. */
+function calendarPitch(review: YearReview, width: number) {
+  const firstWeekday = new Date(Date.UTC(review.year, 0, 1)).getUTCDay();
+  return width / Math.ceil((review.daily.length + firstWeekday) / 7);
+}
+
 /** The year as a dot per day, weeks as columns, revealed left to right. */
 function calendar(
   scene: Scene,
@@ -783,14 +789,22 @@ export function buildStory(input: {
           150,
         ),
       );
-      grow(scene, pop(t, 1.25), W / 2, tileY + 360 + 160, () => {
+      // The calendar block is as tall as its label and dots, with the stat tiles' padding.
+      const calTop = tileY + 340 + GAP;
+      const calInnerW = CONTENT - 80;
+      const calRows = 7 * calendarPitch(review, calInnerW);
+      const calH = 40 + 30 + 32 + calRows + 40;
+      grow(scene, pop(t, 1.25), W / 2, calTop + calH / 2, () => {
         const s = scene.tile(2);
-        block(scene, M, tileY + 362, CONTENT, 330, s.bg);
-        label(scene, fill(labels.everyDay, { year }), M + 36, tileY + 424, {
+        block(scene, M, calTop, CONTENT, calH, s.bg, 44);
+        scene.ctx.save();
+        scene.ctx.globalAlpha *= 0.72;
+        label(scene, fill(labels.everyDay, { year }), M + 40, calTop + 70, {
           color: s.ink,
-          size: 24,
+          size: 30,
         });
-        calendar(scene, review, M + 36, tileY + 462, CONTENT - 72, beat(t, 1.4, 1.5), {
+        scene.ctx.restore();
+        calendar(scene, review, M + 40, calTop + 102, calInnerW, beat(t, 1.4, 1.5), {
           on: s.ink,
           off: "rgba(127, 127, 127, 0.22)",
         });
@@ -1560,6 +1574,15 @@ function sceneFor(ctx: CanvasRenderingContext2D, story: Story, index: number): S
   };
 }
 
+function paintSlide(story: Story, scene: Scene, index: number, local: number, time: number) {
+  const { ctx } = scene;
+  const slide = story.slides[index]!;
+  ctx.fillStyle = scene.colours.bg;
+  ctx.fillRect(0, 0, W, H);
+  backgroundShape(scene, slide.shape, time);
+  slide.draw(scene, local);
+}
+
 /**
  * Paints the story at `time` seconds. `chrome` adds the progress bars and
  * handle along the top that a story viewer expects; the still leaves them out.
@@ -1572,29 +1595,22 @@ export function renderStory(
 ) {
   const clamped = Math.min(Math.max(time, 0), story.duration - 1e-3);
   const index = slideAt(story, clamped);
-  const slide = story.slides[index]!;
   const local = clamped - story.starts[index]!;
   const last = index === story.slides.length - 1;
-  const alpha =
-    Math.min(1, index === 0 ? 1 : local / FADE_IN) *
-    (last ? 1 : Math.min(1, (slide.duration - local) / FADE_OUT));
   const scene = sceneFor(ctx, story, index);
 
   ctx.save();
   ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
   ctx.globalAlpha = 1;
-  // Under a fade sits the neighbouring slide's colour, so colours cross over.
-  const neighbour = local < slide.duration / 2 ? index - 1 : index + 1;
-  ctx.fillStyle =
-    alpha < 1 && neighbour >= 0 && neighbour < story.slides.length
-      ? sceneFor(ctx, story, neighbour).colours.bg
-      : scene.colours.bg;
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = scene.colours.bg;
-  ctx.fillRect(0, 0, W, H);
-  backgroundShape(scene, slide.shape, clamped);
-  slide.draw(scene, local);
+  // A true crossfade: the new slide fades in over the last frame of the one
+  // before, so no frame ever shows a bare background between them.
+  const fade = index === 0 ? 1 : easeOut(clamp(local / CROSSFADE));
+  if (fade < 1) {
+    const before = index - 1;
+    paintSlide(story, sceneFor(ctx, story, before), before, story.slides[before]!.duration, time);
+  }
+  ctx.globalAlpha = fade;
+  paintSlide(story, scene, index, local, clamped);
   ctx.globalAlpha = 1;
 
   if (options.chrome !== false) {

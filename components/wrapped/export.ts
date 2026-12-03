@@ -18,7 +18,14 @@ const BITRATE = 8_000_000;
 const HOLD_SECONDS = 0.6;
 
 // MP4 first: it plays and uploads everywhere. Safari and Chrome 126+ record it;
-// Firefox and older Chromium fall back to WebM.
+// Firefox and older Chromium fall back to WebM. With a soundtrack, the types
+// that name an audio codec go first so the recorder picks AAC or Opus.
+const AUDIO_TYPES = [
+  ["video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"],
+  ["video/mp4;codecs=avc1,mp4a.40.2", "mp4"],
+  ["video/webm;codecs=vp9,opus", "webm"],
+  ["video/webm;codecs=vp8,opus", "webm"],
+] as const;
 const VIDEO_TYPES = [
   ["video/mp4;codecs=avc1.640028", "mp4"],
   ["video/mp4;codecs=avc1", "mp4"],
@@ -28,12 +35,13 @@ const VIDEO_TYPES = [
   ["video/webm", "webm"],
 ] as const;
 
-export function pickVideoType(): { mimeType: string; extension: string } | null {
+export function pickVideoType(withAudio = false): { mimeType: string; extension: string } | null {
   if (typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement === "undefined") {
     return null;
   }
   if (!("captureStream" in HTMLCanvasElement.prototype)) return null;
-  const found = VIDEO_TYPES.find(([type]) => MediaRecorder.isTypeSupported(type));
+  const types = withAudio ? [...AUDIO_TYPES, ...VIDEO_TYPES] : VIDEO_TYPES;
+  const found = types.find(([type]) => MediaRecorder.isTypeSupported(type));
   return found ? { mimeType: found[0], extension: found[1] } : null;
 }
 
@@ -47,9 +55,14 @@ export function recordingSeconds(story: Story) {
  */
 export async function recordStory(
   story: Story,
-  options: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+  options: {
+    onProgress?: (fraction: number) => void;
+    signal?: AbortSignal;
+    /** A soundtrack to record alongside, from the story's first frame. */
+    audio?: AudioBuffer | null;
+  } = {},
 ): Promise<{ blob: Blob; extension: string }> {
-  const type = pickVideoType();
+  const type = pickVideoType(Boolean(options.audio));
   if (!type) throw new Error("unsupported");
 
   const canvas = document.createElement("canvas");
@@ -59,7 +72,20 @@ export async function recordStory(
   if (!ctx) throw new Error("unsupported");
   renderStory(ctx, story, 0);
 
-  const stream = canvas.captureStream(FPS);
+  const video = canvas.captureStream(FPS);
+  // The soundtrack plays into a stream destination, not the speakers.
+  const audioCtx = options.audio ? new AudioContext() : null;
+  let music: AudioBufferSourceNode | null = null;
+  const tracks = [...video.getVideoTracks()];
+  if (audioCtx && options.audio) {
+    const destination = audioCtx.createMediaStreamDestination();
+    music = audioCtx.createBufferSource();
+    music.buffer = options.audio;
+    music.connect(destination);
+    tracks.push(...destination.stream.getAudioTracks());
+    await audioCtx.resume().catch(() => {});
+  }
+  const stream = new MediaStream(tracks);
   const recorder = new MediaRecorder(stream, {
     mimeType: type.mimeType,
     videoBitsPerSecond: BITRATE,
@@ -83,6 +109,7 @@ export async function recordStory(
   options.signal?.addEventListener("abort", abort, { once: true });
 
   recorder.start(1000);
+  music?.start();
   const startedAt = performance.now();
   await new Promise<void>((resolve) => {
     const tick = () => {
@@ -101,6 +128,8 @@ export async function recordStory(
   cancelAnimationFrame(frame);
   await stopped;
   for (const track of stream.getTracks()) track.stop();
+  for (const track of video.getTracks()) track.stop();
+  void audioCtx?.close().catch(() => {});
   options.signal?.removeEventListener("abort", abort);
   if (aborted) throw new DOMException("Recording cancelled", "AbortError");
 

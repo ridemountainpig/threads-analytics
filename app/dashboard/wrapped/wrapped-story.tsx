@@ -10,6 +10,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ import {
   renderSummaryImage,
   saveBlob,
 } from "@/components/wrapped/export";
+import { createMusicPlayer, renderMusic } from "@/components/wrapped/music";
 import { hourLabeler } from "@/lib/hour-label";
 import type { Dictionary } from "@/lib/i18n";
 import type { YearReview } from "@/lib/year-review-core";
@@ -126,6 +129,7 @@ function useCanvasFonts(): StoryFonts | null {
 
 const parseColourway = (value: string | null) =>
   (COLOURWAYS as readonly string[]).includes(value ?? "") ? (value as Colourway) : null;
+const parseMusic = (value: string | null) => (value === "on" || value === "off" ? value : null);
 const parseCardStyle = (value: string | null) =>
   (CARD_STYLES as readonly string[]).includes(value ?? "") ? (value as CardStyle) : null;
 
@@ -178,6 +182,31 @@ export default function WrappedStory({
   const [videoSupported, setVideoSupported] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
 
+  // The soundtrack follows the preview: it starts from the playhead whenever
+  // playback starts or the viewer jumps, and stops on pause and while recording.
+  const [storedMusic, setMusic] = useStoredChoice("wrapped:music", parseMusic);
+  const musicOn = storedMusic !== "off";
+  const [soundtrack, setSoundtrack] = useState<AudioBuffer | null>(null);
+  const [seeks, setSeeks] = useState(0);
+  const playerRef = useRef<ReturnType<typeof createMusicPlayer> | null>(null);
+  useEffect(() => {
+    if (!story || typeof OfflineAudioContext === "undefined") return;
+    let live = true;
+    renderMusic(recordingSeconds(story))
+      .then((buffer) => live && setSoundtrack(buffer))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [story]);
+  useEffect(() => {
+    if (!playing || !musicOn || !soundtrack || recording !== null) return;
+    const player = (playerRef.current ??= createMusicPlayer(() => setSeeks((n) => n + 1)));
+    player.play(soundtrack, timeRef.current);
+    return () => player.stop();
+  }, [playing, musicOn, soundtrack, recording, seeks]);
+  useEffect(() => () => playerRef.current?.close(), []);
+
   useEffect(() => setVideoSupported(pickVideoType() !== null), []);
 
   const draw = useCallback(() => {
@@ -228,6 +257,7 @@ export default function WrappedStory({
         ? story.starts[target]! + story.slides[target]!.duration - FRAME_BEFORE_END
         : story.starts[target]!;
       if (!reducedMotion) setPlaying(true);
+      setSeeks((n) => n + 1);
       draw();
     },
     [story, reducedMotion, draw],
@@ -237,6 +267,7 @@ export default function WrappedStory({
     timeRef.current = 0;
     if (reducedMotion) seekSlide(0);
     else setPlaying(true);
+    setSeeks((n) => n + 1);
     draw();
   };
 
@@ -266,6 +297,10 @@ export default function WrappedStory({
     try {
       const { blob, extension } = await recordStory(story, {
         signal: controller.signal,
+        // The track may still be rendering if Download was pressed straight away.
+        audio: musicOn
+          ? (soundtrack ?? (await renderMusic(recordingSeconds(story)).catch(() => null)))
+          : null,
         onProgress: (fraction) => setRecording(Math.round(fraction * 100)),
       });
       const saved = await saveBlob(blob, filename(extension));
@@ -367,6 +402,16 @@ export default function WrappedStory({
             disabled={!story}
           >
             <RotateCcw />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={musicOn ? labels.musicOff : labels.musicOn}
+            aria-pressed={musicOn}
+            onClick={() => setMusic(musicOn ? "off" : "on")}
+            disabled={!soundtrack || recording !== null}
+          >
+            {musicOn ? <Volume2 /> : <VolumeX />}
           </Button>
           <Button
             variant="ghost"
