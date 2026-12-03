@@ -98,7 +98,12 @@ export async function recordStory(
       music.buffer = options.audio;
       music.connect(destination);
       tracks.push(...destination.stream.getAudioTracks());
-      await audioCtx.resume().catch(() => {});
+      // resume() can stay pending under autoplay rules, so Cancel must not wait on it.
+      const cancelledWait = new Promise<void>((resolve) => {
+        if (options.signal?.aborted) resolve();
+        options.signal?.addEventListener("abort", () => resolve(), { once: true });
+      });
+      await Promise.race([audioCtx.resume().catch(() => {}), cancelledWait]);
     }
     if (aborted) throw cancelled();
     stream = new MediaStream(tracks);
