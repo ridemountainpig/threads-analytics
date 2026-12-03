@@ -76,9 +76,8 @@ export async function recordStory(
   // Cancel may be pressed while the soundtrack is still being prepared.
   if (options.signal?.aborted) throw cancelled();
 
-  const video = canvas.captureStream(FPS);
-  // The soundtrack plays into a stream destination, not the speakers.
-  const audioCtx = options.audio ? new AudioContext() : null;
+  let video: MediaStream | null = null;
+  let audioCtx: AudioContext | null = null;
   let stream: MediaStream | null = null;
   let frame = 0;
   let aborted = false;
@@ -90,6 +89,9 @@ export async function recordStory(
   options.signal?.addEventListener("abort", abort, { once: true });
   const chunks: Blob[] = [];
   try {
+    video = canvas.captureStream(FPS);
+    // The soundtrack plays into a stream destination, not the speakers.
+    audioCtx = options.audio ? new AudioContext() : null;
     let music: AudioBufferSourceNode | null = null;
     const tracks = [...video.getVideoTracks()];
     if (audioCtx && options.audio) {
@@ -119,25 +121,34 @@ export async function recordStory(
       active.onstop = () => resolve();
       active.onerror = (event) => reject((event as ErrorEvent).error ?? new Error("recorder"));
     });
+    // Handled below; this only keeps an early recorder error from going unhandled.
+    stopped.catch(() => {});
 
     const total = story.duration + HOLD_SECONDS;
     active.start(1000);
     music?.start();
     const startedAt = performance.now();
-    await new Promise<void>((resolve) => {
+    // The frame loop settles on its own errors and on a recorder error, so the
+    // finally block below always runs.
+    const frames = new Promise<void>((resolve, reject) => {
       const tick = () => {
-        if (aborted) return resolve();
-        const elapsed = (performance.now() - startedAt) / 1000;
-        renderStory(ctx, story, elapsed);
-        options.onProgress?.(Math.min(1, elapsed / total));
-        if (elapsed >= total) {
-          active.stop();
-          return resolve();
+        try {
+          if (aborted) return resolve();
+          const elapsed = (performance.now() - startedAt) / 1000;
+          renderStory(ctx, story, elapsed);
+          options.onProgress?.(Math.min(1, elapsed / total));
+          if (elapsed >= total) {
+            active.stop();
+            return resolve();
+          }
+          frame = requestAnimationFrame(tick);
+        } catch (error) {
+          reject(error);
         }
-        frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
     });
+    await Promise.race([frames, stopped]);
     await stopped;
     if (aborted) throw cancelled();
   } finally {
@@ -145,7 +156,7 @@ export async function recordStory(
     cancelAnimationFrame(frame);
     if (recorder && recorder.state !== "inactive") recorder.stop();
     for (const track of stream?.getTracks() ?? []) track.stop();
-    for (const track of video.getTracks()) track.stop();
+    for (const track of video?.getTracks() ?? []) track.stop();
     void audioCtx?.close().catch(() => {});
     options.signal?.removeEventListener("abort", abort);
   }
