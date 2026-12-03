@@ -72,66 +72,78 @@ export async function recordStory(
   if (!ctx) throw new Error("unsupported");
   renderStory(ctx, story, 0);
 
+  const cancelled = () => new DOMException("Recording cancelled", "AbortError");
+  // Cancel may be pressed while the soundtrack is still being prepared.
+  if (options.signal?.aborted) throw cancelled();
+
   const video = canvas.captureStream(FPS);
   // The soundtrack plays into a stream destination, not the speakers.
   const audioCtx = options.audio ? new AudioContext() : null;
-  let music: AudioBufferSourceNode | null = null;
-  const tracks = [...video.getVideoTracks()];
-  if (audioCtx && options.audio) {
-    const destination = audioCtx.createMediaStreamDestination();
-    music = audioCtx.createBufferSource();
-    music.buffer = options.audio;
-    music.connect(destination);
-    tracks.push(...destination.stream.getAudioTracks());
-    await audioCtx.resume().catch(() => {});
-  }
-  const stream = new MediaStream(tracks);
-  const recorder = new MediaRecorder(stream, {
-    mimeType: type.mimeType,
-    videoBitsPerSecond: BITRATE,
-  });
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (event) => {
-    if (event.data.size > 0) chunks.push(event.data);
-  };
-  const stopped = new Promise<void>((resolve, reject) => {
-    recorder.onstop = () => resolve();
-    recorder.onerror = (event) => reject((event as ErrorEvent).error ?? new Error("recorder"));
-  });
-
-  const total = story.duration + HOLD_SECONDS;
+  let stream: MediaStream | null = null;
   let frame = 0;
   let aborted = false;
+  let recorder: MediaRecorder | null = null;
   const abort = () => {
     aborted = true;
-    if (recorder.state !== "inactive") recorder.stop();
+    if (recorder && recorder.state !== "inactive") recorder.stop();
   };
   options.signal?.addEventListener("abort", abort, { once: true });
-
-  recorder.start(1000);
-  music?.start();
-  const startedAt = performance.now();
-  await new Promise<void>((resolve) => {
-    const tick = () => {
-      if (aborted) return resolve();
-      const elapsed = (performance.now() - startedAt) / 1000;
-      renderStory(ctx, story, elapsed);
-      options.onProgress?.(Math.min(1, elapsed / total));
-      if (elapsed >= total) {
-        recorder.stop();
-        return resolve();
-      }
-      frame = requestAnimationFrame(tick);
+  const chunks: Blob[] = [];
+  try {
+    let music: AudioBufferSourceNode | null = null;
+    const tracks = [...video.getVideoTracks()];
+    if (audioCtx && options.audio) {
+      const destination = audioCtx.createMediaStreamDestination();
+      music = audioCtx.createBufferSource();
+      music.buffer = options.audio;
+      music.connect(destination);
+      tracks.push(...destination.stream.getAudioTracks());
+      await audioCtx.resume().catch(() => {});
+    }
+    if (aborted) throw cancelled();
+    stream = new MediaStream(tracks);
+    const active = new MediaRecorder(stream, {
+      mimeType: type.mimeType,
+      videoBitsPerSecond: BITRATE,
+    });
+    recorder = active;
+    active.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
     };
-    frame = requestAnimationFrame(tick);
-  });
-  cancelAnimationFrame(frame);
-  await stopped;
-  for (const track of stream.getTracks()) track.stop();
-  for (const track of video.getTracks()) track.stop();
-  void audioCtx?.close().catch(() => {});
-  options.signal?.removeEventListener("abort", abort);
-  if (aborted) throw new DOMException("Recording cancelled", "AbortError");
+    const stopped = new Promise<void>((resolve, reject) => {
+      active.onstop = () => resolve();
+      active.onerror = (event) => reject((event as ErrorEvent).error ?? new Error("recorder"));
+    });
+
+    const total = story.duration + HOLD_SECONDS;
+    active.start(1000);
+    music?.start();
+    const startedAt = performance.now();
+    await new Promise<void>((resolve) => {
+      const tick = () => {
+        if (aborted) return resolve();
+        const elapsed = (performance.now() - startedAt) / 1000;
+        renderStory(ctx, story, elapsed);
+        options.onProgress?.(Math.min(1, elapsed / total));
+        if (elapsed >= total) {
+          active.stop();
+          return resolve();
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    });
+    await stopped;
+    if (aborted) throw cancelled();
+  } finally {
+    // Released on success, failure and cancellation alike.
+    cancelAnimationFrame(frame);
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    for (const track of video.getTracks()) track.stop();
+    void audioCtx?.close().catch(() => {});
+    options.signal?.removeEventListener("abort", abort);
+  }
 
   return {
     blob: new Blob(chunks, { type: type.mimeType.split(";")[0] }),

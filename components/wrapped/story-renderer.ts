@@ -468,17 +468,19 @@ function calendar(
   const columns = Math.ceil((review.daily.length + firstWeekday) / 7);
   const pitch = width / columns;
   const dot = pitch * 0.8;
+  // Inherited, so the grid fades in with the rest of the slide.
+  const base = ctx.globalAlpha;
   review.daily.forEach((posts, day) => {
     const slot = day + firstWeekday;
     const column = Math.floor(slot / 7);
     const visible = clamp(p * columns - column);
     if (visible <= 0) return;
-    ctx.globalAlpha = visible * (posts === 0 ? 1 : posts === 1 ? 0.75 : 1);
+    ctx.globalAlpha = base * visible * (posts === 0 ? 1 : posts === 1 ? 0.75 : 1);
     ctx.fillStyle = posts === 0 ? colours.off : colours.on;
     roundRect(scene, x + column * pitch, y + (slot % 7) * pitch, dot, dot, dot * 0.22);
     ctx.fill();
   });
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = base;
   return pitch * 7;
 }
 
@@ -897,7 +899,8 @@ export function buildStory(input: {
             const p = beat(t, 0.95 + i * 0.06, 0.7);
             const h = Math.max(10, ((height - 260) * month.views) / max) * p;
             const isBest = i + 1 === best;
-            ctx.globalAlpha = isBest ? 1 : 0.32;
+            ctx.save();
+            ctx.globalAlpha *= isBest ? 1 : 0.32;
             ctx.fillStyle = isBest ? scene.tile(1).bg : panel.ink;
             roundRect(scene, x, base - h, barW, h, 12);
             ctx.fill();
@@ -906,7 +909,7 @@ export function buildStory(input: {
               ctx.lineWidth = 4;
               ctx.stroke();
             }
-            ctx.globalAlpha = 1;
+            ctx.restore();
             text(scene, f.monthNarrow(i + 1), x + barW / 2, base + 60, {
               size: 28,
               weight: isBest ? 800 : 500,
@@ -1130,10 +1133,11 @@ export function buildStory(input: {
           ctx.lineTo(x0 + w, y1);
           ctx.lineTo(x0, y1);
           ctx.closePath();
-          ctx.globalAlpha = 0.2;
+          ctx.save();
+          ctx.globalAlpha *= 0.2;
           ctx.fillStyle = panel.ink;
           ctx.fill();
-          ctx.globalAlpha = 1;
+          ctx.restore();
           ctx.beginPath();
           series.forEach((_, i) => {
             const [x, y] = point(i);
@@ -1206,13 +1210,12 @@ export function buildStory(input: {
             ctx.save();
             ctx.translate(cx, cy);
             ctx.rotate(hour * step - Math.PI / 2);
-            ctx.globalAlpha = hour === topHour ? 1 : 0.35;
+            ctx.globalAlpha *= hour === topHour ? 1 : 0.35;
             ctx.fillStyle = hour === topHour ? scene.tile(1).bg : panel.ink;
             roundRect(scene, inner, -13, length, 26, 13);
             ctx.fill();
             ctx.restore();
           });
-          ctx.globalAlpha = 1;
           for (const hour of [0, 6, 12, 18]) {
             const a = hour * step - Math.PI / 2;
             const r = inner + reach + 38;
