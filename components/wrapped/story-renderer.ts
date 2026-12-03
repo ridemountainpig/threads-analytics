@@ -3,10 +3,11 @@
 // are the same pictures: the player draws the current moment, the exporter
 // walks the timeline at the recorder's pace.
 //
-// The look: full-bleed colour per slide, heavy display numerals, small
-// tracked mono labels, and blocks of colour for the supporting stats. Colours
-// come from the dashboard's categorical series, so the story still reads as
-// this app.
+// The look: full-bleed colour per slide, bold display numerals, and the
+// supporting stats in rounded blocks. Posts, avatars, icons and the story
+// header follow the Threads app's own UI (its type weights, greys, hairlines
+// and action row), so a shared story reads as a Threads story. Colours come
+// from the dashboard's categorical series, so it still reads as this app.
 
 import type { Persona, YearReview } from "@/lib/year-review-core";
 import type { Dictionary } from "@/lib/i18n";
@@ -43,7 +44,36 @@ export interface StoryTheme {
   dot: string;
   /** Background shapes. */
   shape: string;
+  /** Threads post cards: the app's light or dark surface. */
+  post: PostColours;
 }
+
+interface PostColours {
+  bg: string;
+  ink: string;
+  sub: string;
+  line: string;
+  avatar: Swatch;
+  /** Drawn around the card, for a dark card on a dark slide. */
+  border?: string;
+}
+
+// The Threads app's own surfaces and greys.
+const THREADS_LIGHT: PostColours = {
+  bg: "#ffffff",
+  ink: "#000000",
+  sub: "#8a8a8a",
+  line: "rgba(0, 0, 0, 0.1)",
+  avatar: { bg: "#000000", ink: "#ffffff" },
+};
+const THREADS_DARK: PostColours = {
+  bg: "#181818",
+  ink: "#f3f5f7",
+  sub: "#777777",
+  line: "rgba(243, 245, 247, 0.15)",
+  avatar: { bg: "#f3f5f7", ink: "#000000" },
+  border: "rgba(243, 245, 247, 0.15)",
+};
 
 export const COLOURWAYS = ["spectrum", "midnight", "indigo", "mint", "paper"] as const;
 export type Colourway = (typeof COLOURWAYS)[number];
@@ -79,6 +109,7 @@ export const storyThemes: Record<Colourway, StoryTheme> = {
     line: "rgba(0, 0, 0, 0.18)",
     dot: BLACK,
     shape: "rgba(255, 255, 255, 0.22)",
+    post: THREADS_LIGHT,
   },
   midnight: {
     slides: [{ bg: BLACK, ink: WHITE, sub: "#9b9ba3" }],
@@ -92,6 +123,7 @@ export const storyThemes: Record<Colourway, StoryTheme> = {
     line: "#26262b",
     dot: "#2ccf94",
     shape: "#17171b",
+    post: THREADS_DARK,
   },
   indigo: {
     slides: [{ bg: "#3730a3", ink: WHITE, sub: "#c7d2fe" }],
@@ -104,6 +136,7 @@ export const storyThemes: Record<Colourway, StoryTheme> = {
     line: "#4c44c4",
     dot: "#fbbf24",
     shape: "#4038b8",
+    post: THREADS_LIGHT,
   },
   mint: {
     slides: [{ bg: "#0e8a5f", ink: WHITE, sub: "#b7f0d6" }],
@@ -116,6 +149,7 @@ export const storyThemes: Record<Colourway, StoryTheme> = {
     line: "#139a6b",
     dot: "#ffd166",
     shape: "#13996a",
+    post: THREADS_LIGHT,
   },
   paper: {
     slides: [{ bg: "#f4efe6", ink: "#141414", sub: "#6b6459" }],
@@ -129,6 +163,7 @@ export const storyThemes: Record<Colourway, StoryTheme> = {
     line: "#e1d9ca",
     dot: ORANGE,
     shape: "#ebe4d6",
+    post: THREADS_LIGHT,
   },
 };
 
@@ -244,17 +279,20 @@ function text(scene: Scene, value: string, x: number, y: number, options: TextOp
   return width;
 }
 
-/** Heavy display type with tight tracking. */
-const display = (scene: Scene, value: string, x: number, y: number, o: TextOptions) =>
-  text(scene, value, x, y, { weight: 800, tracking: -0.045, ...o });
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+/** Tight tracking suits Latin figures; CJK glyphs already fill their em and would collide. */
+const tightness = (value: string, latin: number) => (CJK.test(value) ? -0.01 : latin);
 
-/** Small tracked mono caps, the story's labels. */
+/** Bold display type: figures and headlines. */
+const display = (scene: Scene, value: string, x: number, y: number, o: TextOptions) =>
+  text(scene, value, x, y, { weight: 700, tracking: tightness(value, -0.035), ...o });
+
+/** Small sentence-case captions in the slide's secondary colour, like Threads' own labels. */
 const label = (scene: Scene, value: string, x: number, y: number, o: Partial<TextOptions> = {}) =>
-  text(scene, value.toLocaleUpperCase(), x, y, {
-    size: 30,
-    weight: 500,
-    mono: true,
-    tracking: 0.14,
+  text(scene, value, x, y, {
+    size: 32,
+    weight: 600,
+    tracking: tightness(value, -0.005),
     color: scene.colours.sub,
     ...o,
   });
@@ -304,7 +342,7 @@ function wrap(
   o: { size: number; weight?: number; maxWidth: number; maxLines: number; tracking?: number },
 ) {
   const { ctx } = scene;
-  setFont(scene, o.size, o.weight ?? 500, false, o.tracking ?? 0);
+  setFont(scene, o.size, o.weight ?? 400, false, o.tracking ?? 0);
   const lines: string[] = [];
   let line = "";
   let truncated = false;
@@ -330,6 +368,43 @@ function wrap(
   }
   ctx.letterSpacing = "0px";
   return lines;
+}
+
+/**
+ * Where a headline figure's unit goes: on the figure's baseline when the
+ * final figure and the unit fit the line ("355 posts"), else on the next line.
+ */
+function unitPlacement(scene: Scene, figure: string, size: number, unit: string, unitSize: number) {
+  const { ctx } = scene;
+  setFont(scene, size, 700, false, tightness(figure, -0.035));
+  const figureWidth = ctx.measureText(figure).width;
+  setFont(scene, unitSize, 700, false, tightness(unit, -0.035));
+  const unitWidth = ctx.measureText(unit).width;
+  ctx.letterSpacing = "0px";
+  const gap = unitSize * 0.28;
+  return M + figureWidth + gap + unitWidth <= W - M
+    ? { inline: true, dx: figureWidth + gap }
+    : { inline: false, dx: 0 };
+}
+
+/** Wraps to the fewest lines, then narrows the measure so the lines come out even. */
+function balance(scene: Scene, format: StoryFormat, value: string, o: Parameters<typeof wrap>[3]) {
+  const lines = wrap(scene, format, value, o);
+  if (lines.length < 2 || lines.at(-1)!.endsWith("…")) return lines;
+  let lo = o.maxWidth * 0.5;
+  let hi = o.maxWidth;
+  let best = lines;
+  for (let i = 0; i < 10; i++) {
+    const mid = (lo + hi) / 2;
+    const tried = wrap(scene, format, value, { ...o, maxWidth: mid });
+    if (tried.length === lines.length && !tried.at(-1)!.endsWith("…")) {
+      best = tried;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return best;
 }
 
 function roundRect(scene: Scene, x: number, y: number, w: number, h: number, r: number) {
@@ -363,9 +438,13 @@ function statTile(
   value: string,
   size = 84,
 ) {
-  block(scene, x, y, w, h, swatch.bg);
-  label(scene, name, x + 36, y + 64, { color: swatch.ink, size: 27, maxWidth: w - 72 });
-  display(scene, value, x + 34, y + h - 40, { size, color: swatch.ink, maxWidth: w - 68 });
+  block(scene, x, y, w, h, swatch.bg, 44);
+  const { ctx } = scene;
+  ctx.save();
+  ctx.globalAlpha *= 0.72;
+  label(scene, name, x + 40, y + 70, { color: swatch.ink, size: 30, maxWidth: w - 80 });
+  ctx.restore();
+  display(scene, value, x + 38, y + h - 44, { size, color: swatch.ink, maxWidth: w - 76 });
 }
 
 /** The year as a dot per day, weeks as columns, revealed left to right. */
@@ -397,18 +476,178 @@ function calendar(
   return pitch * 7;
 }
 
+/** A round avatar with the handle's initial and Threads' hairline ring. */
 function monogram(scene: Scene, username: string, x: number, y: number, r: number, s: Swatch) {
   const { ctx } = scene;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = s.bg;
   ctx.fill();
-  display(scene, (username[0] ?? "@").toLocaleUpperCase(), x, y + r * 0.36, {
-    size: r * 1.05,
+  ctx.lineWidth = Math.max(1.5, r * 0.04);
+  ctx.strokeStyle = "rgba(127, 127, 127, 0.3)";
+  ctx.stroke();
+  text(scene, (username[0] ?? "@").toLocaleUpperCase(), x, y + r * 0.34, {
+    size: r * 0.96,
+    weight: 600,
     color: s.ink,
     align: "center",
-    tracking: 0,
   });
+}
+
+// Outline icons on a 24-unit grid, drawn like Threads' action row.
+const ICONS = {
+  heart: [
+    "M12 20.6s-7.6-4.6-9.3-9.3C1.5 8 3.6 4.4 7.2 4.4c2.1 0 3.6 1.2 4.8 2.9 1.2-1.7 2.7-2.9 4.8-2.9 3.6 0 5.7 3.6 4.5 6.9-1.7 4.7-9.3 9.3-9.3 9.3Z",
+  ],
+  reply: ["M20.66 16.6A9.5 9.5 0 1 0 17.2 20l3.9 1.1-.44-4.5Z"],
+  repost: [
+    "M19.5 8.5v-.4a3.6 3.6 0 0 0-3.6-3.6H5.6",
+    "M8.6 1.5 5.4 4.5l3.2 3",
+    "M4.5 15.5v.4a3.6 3.6 0 0 0 3.6 3.6h10.3",
+    "M15.4 22.5l3.2-3-3.2-3",
+  ],
+  share: ["M21.4 2.6 10.3 13.7", "M21.4 2.6 14.5 21.4 10.3 13.7 2.6 9.5Z"],
+  more: [],
+} as const;
+type IconName = keyof typeof ICONS;
+const iconPaths = new Map<IconName, Path2D[]>();
+
+function icon(scene: Scene, name: IconName, x: number, y: number, size: number, colour: string) {
+  const { ctx } = scene;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  if (name === "more") {
+    ctx.fillStyle = colour;
+    for (const cx of [5, 12, 19]) {
+      ctx.beginPath();
+      ctx.arc(cx, 12, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    let paths = iconPaths.get(name);
+    if (!paths) {
+      paths = ICONS[name].map((d) => new Path2D(d));
+      iconPaths.set(name, paths);
+    }
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const path of paths) ctx.stroke(path);
+  }
+  ctx.restore();
+}
+
+interface PostContent {
+  username: string;
+  date: string;
+  text: string;
+  likes: number;
+  replies: number;
+  reposts: number;
+  /** Shown where Threads puts the post menu, e.g. a rank. */
+  corner?: string;
+}
+
+/**
+ * A post laid out like the Threads feed: avatar column, handle and time,
+ * the text, then the heart, reply, repost and share row with counts.
+ * `u` is the scale of one Threads point. Measures without drawing when
+ * `draw` is false, so a list can be sized before it is painted.
+ */
+function threadsPost(
+  scene: Scene,
+  format: StoryFormat,
+  post: PostContent,
+  o: {
+    x: number;
+    y: number;
+    w: number;
+    u: number;
+    maxLines: number;
+    colours: PostColours;
+    avatar: Swatch;
+    pad?: number;
+    draw?: boolean;
+  },
+) {
+  const { u, colours: c } = o;
+  const pad = o.pad ?? 16 * u;
+  const avatar = 36 * u;
+  const column = o.x + pad + avatar + 12 * u;
+  const width = o.x + o.w - pad - column;
+  const body = 15 * u;
+  const leading = 21 * u;
+  const lines = wrap(scene, format, post.text, {
+    size: body,
+    maxWidth: width,
+    maxLines: o.maxLines,
+  });
+  const top = o.y + pad;
+  const textTop = top + 21 * u;
+  const actions = textTop + lines.length * leading + 10 * u;
+  const height = actions + 20 * u + pad - o.y;
+  if (o.draw === false) return height;
+
+  monogram(scene, post.username, o.x + pad + avatar / 2, top + avatar / 2, avatar / 2, o.avatar);
+  const corner = post.corner
+    ? text(scene, post.corner, o.x + o.w - pad, top + 15 * u, {
+        size: 14 * u,
+        weight: 400,
+        color: c.sub,
+        align: "right",
+        maxWidth: width * 0.4,
+      })
+    : (icon(scene, "more", o.x + o.w - pad - 20 * u, top + 1 * u, 20 * u, c.ink), 20 * u);
+  const room = width - corner - 12 * u;
+  const handle = text(scene, post.username, column, top + 15 * u, {
+    size: 15 * u,
+    weight: 600,
+    color: c.ink,
+    maxWidth: room * 0.7,
+  });
+  text(scene, post.date, column + handle + 8 * u, top + 15 * u, {
+    size: 15 * u,
+    weight: 400,
+    color: c.sub,
+    maxWidth: Math.max(0, room - handle - 8 * u),
+  });
+  lines.forEach((line, i) =>
+    text(scene, line, column, textTop + 15 * u + i * leading, {
+      size: body,
+      weight: 400,
+      color: c.ink,
+      maxWidth: width,
+      tracking: tightness(line, 0),
+    }),
+  );
+  let x = column - 2 * u;
+  const counts: Array<[IconName, number | null]> = [
+    ["heart", post.likes],
+    ["reply", post.replies],
+    ["repost", post.reposts],
+    ["share", null],
+  ];
+  for (const [name, count] of counts) {
+    icon(scene, name, x, actions, 19 * u, c.ink);
+    x += 19 * u + 4 * u;
+    if (count !== null && count > 0) {
+      x += text(
+        scene,
+        count < 10_000 ? format.number(count) : format.compact(count),
+        x,
+        actions + 14.5 * u,
+        {
+          size: 13 * u,
+          weight: 400,
+          color: c.ink,
+        },
+      );
+    }
+    x += 14 * u;
+  }
+  return height;
 }
 
 function backgroundShape(scene: Scene, shape: Shape, time: number) {
@@ -486,7 +725,7 @@ export function buildStory(input: {
       );
       rise(scene, beat(t, 0.9), () => {
         monogram(scene, review.username, M + 34, 1170, 34, scene.tile(0));
-        text(scene, `@${review.username}`, M + 86, 1184, { size: 44, weight: 700 });
+        text(scene, review.username, M + 86, 1184, { size: 44, weight: 600 });
         if (!review.isComplete) {
           label(scene, fill(labels.soFar, { date: f.date(review.through) }), M, 1260);
         }
@@ -508,10 +747,15 @@ export function buildStory(input: {
       scene.ctx.translate(0, 150);
       rise(scene, beat(t, 0.1), () => label(scene, labels.postsKicker, M, 380, { size: 36 }));
       const count = Math.round(review.posts * beat(t, 0.25, 1.3));
+      const postsUnit = unitPlacement(scene, f.number(review.posts), 330, labels.postsUnit, 96);
       reveal(scene, beat(t, 0.2, 0.6), 380, 700, () =>
         display(scene, f.number(count), M - 8, 680, { size: 330 }),
       );
-      rise(scene, beat(t, 0.5), () => display(scene, labels.postsUnit, M, 790, { size: 96 }));
+      rise(scene, beat(t, 0.5), () =>
+        postsUnit.inline
+          ? display(scene, labels.postsUnit, M - 8 + postsUnit.dx, 680, { size: 96 })
+          : display(scene, labels.postsUnit, M, 790, { size: 96 }),
+      );
       const tileY = 870;
       grow(scene, pop(t, 0.9), M + half / 2, tileY + 170, () =>
         statTile(
@@ -565,10 +809,15 @@ export function buildStory(input: {
       scene.ctx.translate(0, 130);
       rise(scene, beat(t, 0.1), () => label(scene, labels.viewsKicker, M, 380, { size: 36 }));
       const views = Math.round(review.totals.views * beat(t, 0.25, 1.4));
+      const viewsUnit = unitPlacement(scene, big(review.totals.views), 300, labels.viewsUnit, 96);
       reveal(scene, beat(t, 0.2, 0.6), 380, 690, () =>
         display(scene, big(views), M - 8, 670, { size: 300 }),
       );
-      rise(scene, beat(t, 0.5), () => display(scene, labels.viewsUnit, M, 780, { size: 96 }));
+      rise(scene, beat(t, 0.5), () =>
+        viewsUnit.inline
+          ? display(scene, labels.viewsUnit, M - 8 + viewsUnit.dx, 670, { size: 96 })
+          : display(scene, labels.viewsUnit, M, 780, { size: 96 }),
+      );
       const tiles: Array<[string, number]> = [
         [labels.likes, review.totals.likes],
         [labels.replies, review.totals.replies],
@@ -650,12 +899,11 @@ export function buildStory(input: {
               color: panel.ink,
               align: "center",
               maxWidth: barW + gap,
-              mono: true,
             });
             if (isBest && p > 0.6) {
               text(scene, f.compact(month.views), x + barW / 2, base - h - 26, {
                 size: 36,
-                weight: 800,
+                weight: 700,
                 color: panel.ink,
                 align: "center",
                 maxWidth: 260,
@@ -677,9 +925,9 @@ export function buildStory(input: {
         // The tease holds the screen, then gives way to the post itself.
         const tease = beat(t, 0.1, 0.6) * (1 - beat(t, 1.5, 0.4));
         rise(scene, tease, () => {
-          const lines = wrap(scene, f, labels.topPostTease, {
+          const lines = balance(scene, f, labels.topPostTease, {
             size: 130,
-            weight: 800,
+            weight: 700,
             maxWidth: CONTENT,
             maxLines: 4,
             tracking: -0.04,
@@ -688,59 +936,46 @@ export function buildStory(input: {
           lines.forEach((line, i) => display(scene, line, M, y0 + i * 140, { size: 130 }));
         });
         if (t < 1.6) return;
-        const card = scene.tile(1);
-        const lines = wrap(scene, f, top.text, { size: 58, maxWidth: CONTENT - 120, maxLines: 7 });
-        const cardH = 230 + lines.length * 80 + 140;
-        const y0 = Math.max(330, (H - cardH - 380) / 2);
+        const content: PostContent = {
+          username: review.username,
+          date: f.date(top.date),
+          text: top.text,
+          likes: top.likes,
+          replies: top.replies,
+          reposts: top.reposts,
+        };
+        const card = {
+          x: M,
+          w: CONTENT,
+          u: 2.9,
+          pad: 52,
+          maxLines: 6,
+          colours: theme.post,
+          avatar: theme.post.avatar,
+        };
+        const cardH = threadsPost(scene, f, content, { ...card, y: 0, draw: false });
+        // Centre the card and the views figure under it as one group.
+        const y0 = Math.max(300, (H - cardH - 330) / 2 + 40);
         rise(scene, beat(t, 1.6), () =>
-          label(scene, labels.topPostBadge.replace("{year}", year), M, y0 - 50, { size: 36 }),
+          label(scene, labels.topPostBadge.replace("{year}", year), M, y0 - 48, { size: 38 }),
         );
         grow(scene, pop(t, 1.7, 0.7), W / 2, y0 + cardH / 2, () => {
-          block(scene, M, y0, CONTENT, cardH, card.bg, 52);
-          monogram(scene, review.username, M + 92, y0 + 100, 40, scene.tile(0));
-          text(scene, `@${review.username}`, M + 152, y0 + 96, {
-            size: 38,
-            weight: 700,
-            color: card.ink,
-            maxWidth: CONTENT - 420,
-          });
-          text(scene, f.date(top.date), M + 152, y0 + 140, {
-            size: 30,
-            color: card.ink,
-            mono: true,
-          });
-          const badge = scene.tile(0);
-          block(scene, M + CONTENT - 172, y0 + 58, 116, 76, badge.bg, 38);
-          display(scene, "#1", M + CONTENT - 114, y0 + 112, {
-            size: 46,
-            color: badge.ink,
-            align: "center",
-            tracking: 0,
-          });
-          lines.forEach((line, i) =>
-            text(scene, line, M + 60, y0 + 250 + i * 80, { size: 58, color: card.ink }),
-          );
-          const metrics = [
-            `${labels.likes} ${f.number(top.likes)}`,
-            `${labels.replies} ${f.number(top.replies)}`,
-            `${labels.reposts} ${f.number(top.reposts)}`,
-          ].join("   ");
-          label(scene, metrics, M + 60, y0 + cardH - 64, {
-            color: card.ink,
-            size: 26,
-            maxWidth: CONTENT - 120,
-          });
+          block(scene, M, y0, CONTENT, cardH, theme.post.bg, 56);
+          if (theme.post.border) {
+            scene.ctx.strokeStyle = theme.post.border;
+            scene.ctx.lineWidth = 3;
+            scene.ctx.stroke();
+          }
+          threadsPost(scene, f, content, { ...card, y: y0 });
         });
         rise(scene, beat(t, 2.3), () => {
-          label(scene, labels.views, M, y0 + cardH + 110, { size: 30 });
+          label(scene, labels.views, M, y0 + cardH + 120, { size: 38 });
           display(
             scene,
             f.number(Math.round(top.views * beat(t, 2.3, 1.2))),
             M - 6,
             y0 + cardH + 330,
-            {
-              size: 220,
-            },
+            { size: 220 },
           );
         });
       },
@@ -754,37 +989,62 @@ export function buildStory(input: {
       shape: "none",
       draw(scene, t) {
         const { ctx } = scene;
-        rise(scene, beat(t, 0.1), () => label(scene, labels.topPostsKicker, M, 330, { size: 36 }));
-        const rowH = 262;
-        review.topPosts.forEach((post, i) => {
-          const y = 380 + i * rowH;
-          const start = 0.3 + i * 0.22;
-          rise(scene, beat(t, start), () => {
-            ctx.fillStyle = theme.line;
-            ctx.fillRect(M, y, CONTENT, 3);
-            const rank = scene.tile(i);
-            block(scene, M, y + 36, 150, 190, rank.bg, 36);
-            display(scene, String(i + 1), M + 75, y + 176, {
-              size: 140,
-              color: rank.ink,
-              align: "center",
-              tracking: 0,
-            });
-            const x = M + 186;
-            const width = CONTENT - 186;
-            wrap(scene, f, post.text, {
-              size: 42,
-              weight: 600,
-              maxWidth: width,
-              maxLines: 2,
-            }).forEach((line, j) =>
-              text(scene, line, x, y + 96 + j * 58, { size: 42, weight: 600, maxWidth: width }),
-            );
-            label(scene, fill(labels.viewsCount, { count: f.number(post.views) }), x, y + 206, {
-              size: 26,
-              maxWidth: width,
-            });
-          });
+        rise(scene, beat(t, 0.1), () => label(scene, labels.topPostsKicker, M, 284, { size: 38 }));
+        // A Threads feed column: one rounded surface, posts split by hairlines.
+        const posts = review.topPosts.map((post, i) => ({
+          username: review.username,
+          date: f.date(post.date),
+          text: post.text,
+          likes: post.likes,
+          replies: post.replies,
+          reposts: post.reposts,
+          corner: fill(labels.viewsCount, { count: f.compact(post.views) }),
+        }));
+        const top = 330;
+        const room = H - 70 - top;
+        const layout = {
+          x: M,
+          w: CONTENT,
+          u: 2.3,
+          pad: 40,
+          colours: theme.post,
+          avatar: theme.post.avatar,
+        };
+        let maxLines = 2;
+        const measure = () =>
+          posts.map((post) =>
+            threadsPost(scene, f, post, { ...layout, y: 0, maxLines, draw: false }),
+          );
+        let heights = measure();
+        if (heights.reduce((a, b) => a + b, 0) > room) {
+          maxLines = 1;
+          heights = measure();
+        }
+        const total = heights.reduce((a, b) => a + b, 0);
+        grow(scene, beat(t, 0.2, 0.5), W / 2, top + total / 2, () => {
+          block(scene, M, top, CONTENT, total, theme.post.bg, 56);
+          if (theme.post.border) {
+            ctx.strokeStyle = theme.post.border;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          }
+        });
+        let y = top;
+        posts.forEach((post, i) => {
+          const at = y;
+          rise(
+            scene,
+            beat(t, 0.35 + i * 0.18),
+            () => {
+              if (i > 0) {
+                ctx.fillStyle = theme.post.line;
+                ctx.fillRect(M + layout.pad, at, CONTENT - 2 * layout.pad, 2);
+              }
+              threadsPost(scene, f, post, { ...layout, y: at, maxLines });
+            },
+            24,
+          );
+          y += heights[i]!;
         });
       },
     });
@@ -812,7 +1072,19 @@ export function buildStory(input: {
             size: 300,
           }),
         );
-        rise(scene, beat(t, 0.5), () => display(scene, labels.followersUnit, M, 780, { size: 96 }));
+        const sign = followers.net >= 0 ? "+" : "−";
+        const followersUnit = unitPlacement(
+          scene,
+          `${sign}${f.number(Math.abs(followers.net))}`,
+          300,
+          labels.followersUnit,
+          96,
+        );
+        rise(scene, beat(t, 0.5), () =>
+          followersUnit.inline
+            ? display(scene, labels.followersUnit, M - 8 + followersUnit.dx, 670, { size: 96 })
+            : display(scene, labels.followersUnit, M, 780, { size: 96 }),
+        );
         const panel = scene.tile(0);
         const top = 870;
         const height = 760;
@@ -932,7 +1204,8 @@ export function buildStory(input: {
             const r = inner + reach + 38;
             label(scene, f.hour(hour), cx + Math.cos(a) * r, cy + Math.sin(a) * r + 10, {
               color: panel.ink,
-              size: 22,
+              size: 28,
+              weight: 500,
               align: "center",
               maxWidth: 170,
             });
@@ -982,7 +1255,7 @@ export function buildStory(input: {
         rise(scene, beat(t, 0.1), () => label(scene, labels.personaKicker, M, 520, { size: 36 }));
         const lines = wrap(scene, f, personaLabels.name, {
           size: 150,
-          weight: 800,
+          weight: 700,
           maxWidth: CONTENT,
           maxLines: 3,
           tracking: -0.045,
@@ -994,7 +1267,7 @@ export function buildStory(input: {
         );
         const y = 690 + lines.length * 160;
         rise(scene, beat(t, 1.0), () =>
-          wrap(scene, f, personaLabels.description, {
+          balance(scene, f, personaLabels.description, {
             size: 52,
             maxWidth: CONTENT,
             maxLines: 3,
@@ -1050,13 +1323,19 @@ export function buildStory(input: {
   };
 
   const header = (scene: Scene, y: number, ink: string, sub: string, avatar: Swatch) => {
-    monogram(scene, review.username, M + 60, y + 60, 60, avatar);
-    display(scene, fill(labels.summaryTitle, { year }), M + 150, y + 70, {
-      size: 92,
+    // Laid out like a Threads profile header: name and handle left, avatar right.
+    monogram(scene, review.username, W - M - 66, y + 56, 66, avatar);
+    display(scene, fill(labels.summaryTitle, { year }), M, y + 70, {
+      size: 84,
       color: ink,
-      maxWidth: CONTENT - 150,
+      maxWidth: CONTENT - 180,
     });
-    label(scene, `@${review.username}`, M + 154, y + 118, { color: sub, maxWidth: CONTENT - 154 });
+    text(scene, review.username, M, y + 126, {
+      size: 38,
+      weight: 400,
+      color: sub,
+      maxWidth: CONTENT - 180,
+    });
   };
 
   const footer = (scene: Scene, ink: string) => {
@@ -1147,7 +1426,11 @@ export function buildStory(input: {
             maxWidth: half - 60,
             maxLines: 1,
           });
-          text(scene, String(i + 1), M, colY + 70 + i * 62, { size: 28, mono: true, color: s.ink });
+          text(scene, String(i + 1), M, colY + 70 + i * 62, {
+            size: 28,
+            weight: 600,
+            color: s.ink,
+          });
           text(scene, line ?? "", M + 44, colY + 70 + i * 62, {
             size: 34,
             weight: 700,
@@ -1192,7 +1475,11 @@ export function buildStory(input: {
     bold(scene, t) {
       rise(scene, beat(t, 0.05), () => {
         monogram(scene, review.username, M + 30, 236, 30, scene.tile(3));
-        label(scene, `@${review.username}`, M + 80, 246, { color: scene.colours.ink });
+        text(scene, review.username, M + 80, 246, {
+          size: 34,
+          weight: 600,
+          color: scene.colours.ink,
+        });
         label(scene, year, W - M, 246, { color: scene.colours.ink, align: "right" });
       });
       rise(scene, beat(t, 0.15), () => display(scene, labels.headlineLead, M, 400, { size: 72 }));
@@ -1311,33 +1598,43 @@ export function renderStory(
   ctx.globalAlpha = 1;
 
   if (options.chrome !== false) {
-    const gap = 10;
+    // The story viewer's own header: thin segment bars, then avatar, handle and time.
+    const gap = 6;
     const count = story.slides.length;
-    const width = (W - 2 * 56 - gap * (count - 1)) / count;
+    const edge = 40;
+    const width = (W - 2 * edge - gap * (count - 1)) / count;
     story.slides.forEach((s, i) => {
-      const x = 56 + i * (width + gap);
+      const x = edge + i * (width + gap);
       const progress = i < index ? 1 : i > index ? 0 : local / s.duration;
-      ctx.globalAlpha = 0.3;
+      ctx.globalAlpha = 0.35;
       ctx.fillStyle = scene.colours.ink;
-      roundRect(scene, x, 52, width, 8, 4);
+      roundRect(scene, x, 40, width, 5, 2.5);
       ctx.fill();
       ctx.globalAlpha = 1;
       if (progress > 0) {
-        roundRect(scene, x, 52, width * progress, 8, 4);
+        roundRect(scene, x, 40, width * progress, 5, 2.5);
         ctx.fill();
       }
     });
     if (!last) {
-      label(scene, `@${story.username}`, 56, 130, {
-        color: scene.colours.ink,
-        size: 26,
-        maxWidth: W - 112 - 200,
+      monogram(scene, story.username, edge + 30, 106, 30, {
+        bg: scene.colours.ink,
+        ink: scene.colours.bg,
       });
-      label(scene, String(story.year), W - 56, 130, {
+      const handle = text(scene, story.username, edge + 76, 117, {
+        size: 32,
+        weight: 600,
         color: scene.colours.ink,
-        size: 26,
-        align: "right",
+        maxWidth: W - 2 * edge - 260,
       });
+      ctx.save();
+      ctx.globalAlpha = 0.7;
+      text(scene, String(story.year), edge + 76 + handle + 16, 117, {
+        size: 32,
+        weight: 400,
+        color: scene.colours.ink,
+      });
+      ctx.restore();
     }
   }
   ctx.restore();
