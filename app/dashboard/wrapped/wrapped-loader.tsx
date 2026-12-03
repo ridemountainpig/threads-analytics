@@ -93,20 +93,25 @@ export default function WrappedLoader({
 
   const loaded = state.status === "done" ? state.result : null;
   const header = (
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-4">
       <div className="min-w-0">
         <h1 className="text-2xl font-bold tracking-[-0.02em]">{labels.title}</h1>
         <p className="text-muted-foreground text-sm">{labels.subtitle}</p>
       </div>
+      {/* Right under the title, by the story it switches, so it isn't missed
+          at the far edge of a wide window. */}
       {loaded && loaded.years.length > 1 && (
-        <nav aria-label={labels.year} className="bg-muted flex gap-0.5 rounded-full p-0.5">
+        <nav
+          aria-label={labels.year}
+          className="bg-muted flex w-fit max-w-full gap-1 overflow-x-auto rounded-full p-1"
+        >
           {loaded.years.map((y) => (
             <Link
               key={y}
               href={`/dashboard/wrapped?year=${y}`}
               aria-current={y === loaded.year ? "page" : undefined}
               className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium tabular-nums transition-[background-color,color] duration-150 motion-reduce:transition-none pointer-coarse:py-1.5",
+                "shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold tabular-nums transition-[background-color,color] duration-150 motion-reduce:transition-none pointer-coarse:py-2",
                 y === loaded.year
                   ? "bg-segment text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
