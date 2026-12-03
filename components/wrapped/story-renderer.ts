@@ -393,18 +393,12 @@ function unitPlacement(scene: Scene, figure: string, size: number, unit: string,
 }
 
 /**
- * Where an inline unit sits beside a figure that is still counting up. Digits
- * are proportional, so a running value can be wider than the settled one;
- * the unit then steps right of it rather than under it, and returns to its
- * settled place as the count lands.
+ * When a figure's unit comes in. Digits are proportional, so a figure still
+ * counting up can run wider than its settled value; a unit on the figure's
+ * line waits for the count to land, so it never meets a wider running value
+ * and never has to move. A unit on its own line comes in early.
  */
-function unitOffset(scene: Scene, dx: number, current: string, size: number, unitSize: number) {
-  const { ctx } = scene;
-  setFont(scene, size, 700, false, tightness(current, -0.035));
-  const width = ctx.measureText(current).width;
-  ctx.letterSpacing = "0px";
-  return Math.max(dx, width + unitSize * 0.28);
-}
+const unitBeat = (inline: boolean, countEnd: number) => (inline ? countEnd : 0.5);
 
 /** Wraps to the fewest lines, then narrows the measure so the lines come out even. */
 function balance(scene: Scene, format: StoryFormat, value: string, o: Parameters<typeof wrap>[3]) {
@@ -775,15 +769,9 @@ export function buildStory(input: {
       reveal(scene, beat(t, 0.2, 0.6), 380, 700, () =>
         display(scene, f.number(count), M - 8, 680, { size: 330 }),
       );
-      rise(scene, beat(t, 0.5), () =>
+      rise(scene, beat(t, unitBeat(postsUnit.inline, 0.25 + 1.3)), () =>
         postsUnit.inline
-          ? display(
-              scene,
-              labels.postsUnit,
-              M - 8 + unitOffset(scene, postsUnit.dx, f.number(count), 330, 96),
-              680,
-              { size: 96 },
-            )
+          ? display(scene, labels.postsUnit, M - 8 + postsUnit.dx, 680, { size: 96 })
           : display(scene, labels.postsUnit, M, 790, { size: 96 }),
       );
       const tileY = 870;
@@ -851,15 +839,9 @@ export function buildStory(input: {
       reveal(scene, beat(t, 0.2, 0.6), 380, 690, () =>
         display(scene, big(views), M - 8, 670, { size: 300 }),
       );
-      rise(scene, beat(t, 0.5), () =>
+      rise(scene, beat(t, unitBeat(viewsUnit.inline, 0.25 + 1.4)), () =>
         viewsUnit.inline
-          ? display(
-              scene,
-              labels.viewsUnit,
-              M - 8 + unitOffset(scene, viewsUnit.dx, big(views), 300, 96),
-              670,
-              { size: 96 },
-            )
+          ? display(scene, labels.viewsUnit, M - 8 + viewsUnit.dx, 670, { size: 96 })
           : display(scene, labels.viewsUnit, M, 780, { size: 96 }),
       );
       const tiles: Array<[string, number]> = [
@@ -1125,22 +1107,9 @@ export function buildStory(input: {
           labels.followersUnit,
           96,
         );
-        rise(scene, beat(t, 0.5), () =>
+        rise(scene, beat(t, unitBeat(followersUnit.inline, 0.25 + 1.4)), () =>
           followersUnit.inline
-            ? display(
-                scene,
-                labels.followersUnit,
-                M - 8 +
-                  unitOffset(
-                    scene,
-                    followersUnit.dx,
-                    `${net >= 0 ? "+" : "−"}${f.number(Math.abs(net))}`,
-                    300,
-                    96,
-                  ),
-                670,
-                { size: 96 },
-              )
+            ? display(scene, labels.followersUnit, M - 8 + followersUnit.dx, 670, { size: 96 })
             : display(scene, labels.followersUnit, M, 780, { size: 96 }),
         );
         const panel = scene.tile(0);
@@ -1802,11 +1771,9 @@ function drawMinimal(scene: Scene, f: StoryFormat, c: SlideContent, t: number) {
       display(scene, value, M - 8, baseline, { size }),
     );
     if (c.unit && unit) {
-      rise(scene, beat(t, 0.5), () =>
+      rise(scene, beat(t, unitBeat(unit.inline && !!c.count, 0.25 + 1.3)), () =>
         unit.inline
-          ? display(scene, c.unit!, M - 8 + unitOffset(scene, unit.dx, value, size, 96), baseline, {
-              size: 96,
-            })
+          ? display(scene, c.unit!, M - 8 + unit.dx, baseline, { size: 96 })
           : display(scene, c.unit!, M, baseline + 110, { size: 96 }),
       );
     }
@@ -1904,13 +1871,13 @@ function drawThreadsFeed(
   // Ranked posts: the feed as Threads draws it, row after row.
   if (c.list && c.posts) {
     const posts = c.posts.map((post, i): PostContent => ({
-        username: review.username,
-        date: f.date(post.date),
-        text: post.text,
-        likes: post.likes,
-        replies: post.replies,
-        reposts: post.reposts,
-        corner: c.list![i]!.meta.split(" · ")[1],
+      username: review.username,
+      date: f.date(post.date),
+      text: post.text,
+      likes: post.likes,
+      replies: post.replies,
+      reposts: post.reposts,
+      corner: c.list![i]!.meta.split(" · ")[1],
     }));
     const options = (y: number, scale: number) => ({
       x: margin,
@@ -2035,12 +2002,14 @@ function drawThreadsFeed(
     const value = c.count ? c.count(beat(t, 0.6, 1.3)) : c.figure;
     display(scene, value, x - 4, baseline, { size, color: tile.ink, maxWidth: innerW });
     if (c.unit && unit) {
-      if (unit.inline)
-        display(scene, c.unit, x - 4 + unitOffset(scene, unit.dx, value, size, 80), baseline, {
-          size: 80,
-          color: tile.ink,
-        });
-      else display(scene, c.unit, x, baseline + 96, { size: 80, color: tile.ink });
+      const u = c.unit;
+      if (unit.inline && c.count)
+        rise(scene, beat(t, 0.6 + 1.3), () =>
+          display(scene, u, x - 4 + unit.dx, baseline, { size: 80, color: tile.ink }),
+        );
+      else if (unit.inline)
+        display(scene, u, x - 4 + unit.dx, baseline, { size: 80, color: tile.ink });
+      else display(scene, u, x, baseline + 96, { size: 80, color: tile.ink });
     }
     y += figureH;
     if (c.facts.length) {
