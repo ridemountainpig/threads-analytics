@@ -1562,10 +1562,9 @@ export function buildStory(input: {
         slide.draw = (scene, t) => drawMinimal(scene, f, content, t);
       } else {
         // The feed column is the app's light or dark surface; the colourway
-        // fills the page around it and returns in the attached image.
-        const media = theme.slides[index % theme.slides.length]!;
-        slide.colours = media;
-        slide.draw = (scene, t) => drawThreadsFeed(scene, f, review, content, media, t);
+        // fills the page around it.
+        slide.colours = theme.slides[index % theme.slides.length]!;
+        slide.draw = (scene, t) => drawThreadsFeed(scene, f, review, content, t);
       }
     });
   }
@@ -1832,15 +1831,14 @@ function drawMinimal(scene: Scene, f: StoryFormat, c: SlideContent, t: number) {
 
 /**
  * Threads: each slide is the app's feed. The viewer's post carries the
- * kicker as its text and the headline as an attached image in the slide's
- * tile colour; ranked posts appear as the feed itself, rule between each.
+ * kicker as its text and the headline as an attached image framed on the
+ * feed's own surface; ranked posts appear as the feed itself, rule between each.
  */
 function drawThreadsFeed(
   scene: Scene,
   f: StoryFormat,
   review: YearReview,
   c: SlideContent,
-  media: Swatch,
   t: number,
 ) {
   const { ctx } = scene;
@@ -1927,8 +1925,9 @@ function drawThreadsFeed(
     ),
   );
 
-  // The attached image: the headline and its figures on a tile.
-  const tile = media;
+  // The attached image: the headline and its figures, on the feed's own
+  // surface inside a hairline frame. The colourway stays outside the column.
+  const tile = { bg: card.bg, ink: card.ink };
   const inset = 28;
   const innerW = width - inset * 2;
   const size = 230;
