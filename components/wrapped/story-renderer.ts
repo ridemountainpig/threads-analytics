@@ -1553,11 +1553,10 @@ export function buildStory(input: {
       if (layout === "minimal") {
         slide.draw = (scene, t) => drawMinimal(scene, f, content, t);
       } else {
-        // The feed itself: the app's light or dark surface, whatever the colourway.
-        // The colourway lives on in the attached image.
+        // The feed column is the app's light or dark surface; the colourway
+        // fills the page around it and returns in the attached image.
         const media = theme.slides[index % theme.slides.length]!;
-        const { bg, ink, sub } = theme.post;
-        slide.colours = { bg, ink, sub };
+        slide.colours = media;
         slide.draw = (scene, t) => drawThreadsFeed(scene, f, review, content, media, t);
       }
     });
@@ -1850,12 +1849,13 @@ function drawThreadsFeed(
   const leading = 21 * u;
   const rule = (y: number) => hairline(scene, margin, y, W - margin * 2, card.line);
 
-  rise(scene, beat(t, 0, 0.4), () => {
-    roundRect(scene, margin + 1, 190, W - margin * 2 - 2, H, 28 * u);
-    ctx.strokeStyle = card.line;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  });
+  // Drawn at once rather than animated: the column is the page, not content.
+  roundRect(scene, margin + 1, 190, W - margin * 2 - 2, H, 28 * u);
+  ctx.fillStyle = card.bg;
+  ctx.fill();
+  ctx.strokeStyle = card.line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
   // Ranked posts: the feed as Threads draws it, row after row.
   if (c.list && c.posts) {
