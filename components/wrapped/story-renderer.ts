@@ -392,6 +392,20 @@ function unitPlacement(scene: Scene, figure: string, size: number, unit: string,
     : { inline: false, dx: 0 };
 }
 
+/**
+ * Where an inline unit sits beside a figure that is still counting up. Digits
+ * are proportional, so a running value can be wider than the settled one;
+ * the unit then steps right of it rather than under it, and returns to its
+ * settled place as the count lands.
+ */
+function unitOffset(scene: Scene, dx: number, current: string, size: number, unitSize: number) {
+  const { ctx } = scene;
+  setFont(scene, size, 700, false, tightness(current, -0.035));
+  const width = ctx.measureText(current).width;
+  ctx.letterSpacing = "0px";
+  return Math.max(dx, width + unitSize * 0.28);
+}
+
 /** Wraps to the fewest lines, then narrows the measure so the lines come out even. */
 function balance(scene: Scene, format: StoryFormat, value: string, o: Parameters<typeof wrap>[3]) {
   const lines = wrap(scene, format, value, o);
@@ -763,7 +777,13 @@ export function buildStory(input: {
       );
       rise(scene, beat(t, 0.5), () =>
         postsUnit.inline
-          ? display(scene, labels.postsUnit, M - 8 + postsUnit.dx, 680, { size: 96 })
+          ? display(
+              scene,
+              labels.postsUnit,
+              M - 8 + unitOffset(scene, postsUnit.dx, f.number(count), 330, 96),
+              680,
+              { size: 96 },
+            )
           : display(scene, labels.postsUnit, M, 790, { size: 96 }),
       );
       const tileY = 870;
@@ -833,7 +853,13 @@ export function buildStory(input: {
       );
       rise(scene, beat(t, 0.5), () =>
         viewsUnit.inline
-          ? display(scene, labels.viewsUnit, M - 8 + viewsUnit.dx, 670, { size: 96 })
+          ? display(
+              scene,
+              labels.viewsUnit,
+              M - 8 + unitOffset(scene, viewsUnit.dx, big(views), 300, 96),
+              670,
+              { size: 96 },
+            )
           : display(scene, labels.viewsUnit, M, 780, { size: 96 }),
       );
       const tiles: Array<[string, number]> = [
@@ -1101,7 +1127,20 @@ export function buildStory(input: {
         );
         rise(scene, beat(t, 0.5), () =>
           followersUnit.inline
-            ? display(scene, labels.followersUnit, M - 8 + followersUnit.dx, 670, { size: 96 })
+            ? display(
+                scene,
+                labels.followersUnit,
+                M - 8 +
+                  unitOffset(
+                    scene,
+                    followersUnit.dx,
+                    `${net >= 0 ? "+" : "−"}${f.number(Math.abs(net))}`,
+                    300,
+                    96,
+                  ),
+                670,
+                { size: 96 },
+              )
             : display(scene, labels.followersUnit, M, 780, { size: 96 }),
         );
         const panel = scene.tile(0);
@@ -1765,7 +1804,9 @@ function drawMinimal(scene: Scene, f: StoryFormat, c: SlideContent, t: number) {
     if (c.unit && unit) {
       rise(scene, beat(t, 0.5), () =>
         unit.inline
-          ? display(scene, c.unit!, M - 8 + unit.dx, baseline, { size: 96 })
+          ? display(scene, c.unit!, M - 8 + unitOffset(scene, unit.dx, value, size, 96), baseline, {
+              size: 96,
+            })
           : display(scene, c.unit!, M, baseline + 110, { size: 96 }),
       );
     }
@@ -1859,7 +1900,9 @@ function drawThreadsFeed(
 
   // Ranked posts: the feed as Threads draws it, row after row.
   if (c.list && c.posts) {
-    rise(scene, beat(t, 0.1), () => label(scene, c.kicker, edge, 260, { size: 38 }));
+    rise(scene, beat(t, 0.1), () =>
+      label(scene, c.kicker, edge, 260, { size: 38, color: card.sub }),
+    );
     let y = 300;
     c.posts.forEach((post, i) => {
       const content: PostContent = {
@@ -1979,7 +2022,10 @@ function drawThreadsFeed(
     display(scene, value, x - 4, baseline, { size, color: tile.ink, maxWidth: innerW });
     if (c.unit && unit) {
       if (unit.inline)
-        display(scene, c.unit, x - 4 + unit.dx, baseline, { size: 80, color: tile.ink });
+        display(scene, c.unit, x - 4 + unitOffset(scene, unit.dx, value, size, 80), baseline, {
+          size: 80,
+          color: tile.ink,
+        });
       else display(scene, c.unit, x, baseline + 96, { size: 80, color: tile.ink });
     }
     y += figureH;
@@ -2079,6 +2125,29 @@ function sceneFor(ctx: CanvasRenderingContext2D, story: Story, index: number): S
   };
 }
 
+type Buffer = { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D };
+const buffers = new WeakMap<object, Buffer>();
+
+/** A scratch canvas the size of `target`, kept per target and reused frame to frame. */
+function crossfadeBuffer(target: HTMLCanvasElement | OffscreenCanvas): Buffer | null {
+  let buffer = buffers.get(target);
+  if (!buffer) {
+    const canvas =
+      typeof document !== "undefined"
+        ? document.createElement("canvas")
+        : typeof OffscreenCanvas !== "undefined"
+          ? new OffscreenCanvas(1, 1)
+          : null;
+    const ctx = canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
+    if (!canvas || !ctx) return null;
+    buffer = { canvas, ctx };
+    buffers.set(target, buffer);
+  }
+  if (buffer.canvas.width !== target.width) buffer.canvas.width = target.width;
+  if (buffer.canvas.height !== target.height) buffer.canvas.height = target.height;
+  return buffer;
+}
+
 function paintSlide(story: Story, scene: Scene, index: number, local: number, time: number) {
   const { ctx } = scene;
   const slide = story.slides[index]!;
@@ -2114,8 +2183,24 @@ export function renderStory(
     const before = index - 1;
     paintSlide(story, sceneFor(ctx, story, before), before, story.slides[before]!.duration, time);
   }
-  ctx.globalAlpha = fade;
-  paintSlide(story, scene, index, local, clamped);
+  const buffer = fade < 1 ? crossfadeBuffer(ctx.canvas) : null;
+  if (buffer) {
+    // The incoming slide is painted whole, then blended once. Painting it at
+    // partial opacity straight onto the canvas would let its own layers show
+    // through each other (a page colour through the feed laid over it).
+    buffer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    buffer.ctx.clearRect(0, 0, buffer.canvas.width, buffer.canvas.height);
+    buffer.ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
+    buffer.ctx.globalAlpha = 1;
+    paintSlide(story, sceneFor(buffer.ctx, story, index), index, local, clamped);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = fade;
+    ctx.drawImage(buffer.canvas, 0, 0);
+    ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
+  } else {
+    ctx.globalAlpha = fade;
+    paintSlide(story, scene, index, local, clamped);
+  }
   ctx.globalAlpha = 1;
 
   if (options.chrome !== false) {
