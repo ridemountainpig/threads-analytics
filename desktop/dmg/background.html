@@ -60,21 +60,16 @@
   <body>
     <svg width="640" height="400" viewBox="0 0 640 400" aria-hidden="true">
       <defs>
-        <linearGradient id="arrow" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stop-color="#f19ab8" />
+        <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="268" x2="372" y1="0" y2="0">
+          <stop offset="0" stop-color="#f19ab8" stop-opacity="0.35" />
           <stop offset="1" stop-color="#9b7bf0" />
         </linearGradient>
       </defs>
+      <!-- A straight shaft and a head that share one axis (y = 180), midway
+           between the two icons, so they always line up. -->
+      <path d="M268 180 H 362" stroke="url(#arrow)" stroke-width="4" stroke-linecap="round" />
       <path
-        d="M262 178 Q 320 142 378 178"
-        fill="none"
-        stroke="url(#arrow)"
-        stroke-width="4"
-        stroke-linecap="round"
-        stroke-dasharray="2 10"
-      />
-      <path
-        d="M366 166 L 380 179 L 362 186"
+        d="M354 168 L 372 180 L 354 192"
         fill="none"
         stroke="#9b7bf0"
         stroke-width="4"
