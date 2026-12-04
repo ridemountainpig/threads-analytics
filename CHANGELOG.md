@@ -2,6 +2,17 @@
 
 Notable changes to the Threads Analytics dashboard and macOS app, newest first. The website is not included.
 
+## 1.1.0
+
+### New
+
+- Year in review plays your year on Threads as a story: posts, active days and your longest streak, total views and engagement, your biggest month, top posts, current followers, posting habits and a Threads persona, ending on a summary card. Pick a layout (Classic, Minimal or Threads), a colourway and a summary card style, then save the story as a video with its own soundtrack, or the summary card as an image. Everything is recorded in your browser and nothing is uploaded. ([#80](https://github.com/ridemountainpig/threads-analytics/pull/80))
+- Unreplied lists every comment still waiting for your reply across posts from the last 7, 30 or 90 days, so a new reply under an older post doesn't slip by. Sort by newest, waiting longest or most replies in the thread, and open each one on Threads to reply. It sits right after Today in the sidebar; on phones it takes the second tab and Posts moves into More. ([#76](https://github.com/ridemountainpig/threads-analytics/pull/76))
+
+### Maintenance
+
+- Dependency updates, including the Next.js 16.5.0 security fix. ([#81](https://github.com/ridemountainpig/threads-analytics/pull/81))
+
 ## 1.0.1
 
 ### New
