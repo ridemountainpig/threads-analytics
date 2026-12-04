@@ -3201,7 +3201,7 @@ const desktopGuideEn: DesktopGuideCopy = {
         title: "Download the DMG",
         body: "Select **Download** anywhere on this page. The DMG comes straight from this project's GitHub Releases.",
         fallbackBody:
-          "Open GitHub Releases, pick the newest release, and under **Assets** download the file ending in macos-arm64.dmg — not the automatic Source code archive.",
+          "Open GitHub Releases, pick the newest release, and under **Assets** download the file ending in macos-arm64.dmg — not the automatic Source code archive. Releases up to 1.1.0 have only a file ending in macos-arm64.zip instead: double-click it, then drag the extracted app into Applications.",
         zip: {
           title: "Download the ZIP",
           body: "Select **Download** anywhere on this page. The ZIP comes straight from this project's GitHub Releases.",
@@ -3419,7 +3419,7 @@ const desktopGuideZh: DesktopGuideCopy = {
         title: "下載 DMG",
         body: "點這一頁的任一個 **下載** 按鈕，DMG 檔會直接從本專案的 GitHub Releases 下載。",
         fallbackBody:
-          "前往 GitHub Releases，選擇最新的版本，在 **Assets** 下載檔名結尾是 macos-arm64.dmg 的檔案，不要下載自動產生的 Source code 壓縮檔。",
+          "前往 GitHub Releases，選擇最新的版本，在 **Assets** 下載檔名結尾是 macos-arm64.dmg 的檔案，不要下載自動產生的 Source code 壓縮檔。1.1.0 及更早的版本只有結尾是 macos-arm64.zip 的檔案：雙擊解壓縮後，把 App 拖曳到「應用程式」即可。",
         zip: {
           title: "下載 ZIP",
           body: "點這一頁的任一個 **下載** 按鈕，ZIP 檔會直接從本專案的 GitHub Releases 下載。",
@@ -3640,7 +3640,7 @@ const desktopGuideJa: DesktopGuideCopy = {
         title: "DMG をダウンロード",
         body: "このページの **ダウンロード** ボタンを押すと、このプロジェクトの GitHub Releases から DMG が直接ダウンロードされます。",
         fallbackBody:
-          "GitHub Releases で最新のリリースを選び、**Assets** からファイル名が macos-arm64.dmg で終わるものをダウンロードします。自動生成の Source code は不要です。",
+          "GitHub Releases で最新のリリースを選び、**Assets** からファイル名が macos-arm64.dmg で終わるものをダウンロードします。自動生成の Source code は不要です。1.1.0 以前のリリースには macos-arm64.zip で終わるファイルしかないので、ダブルクリックで展開し、アプリを「アプリケーション」へドラッグしてください。",
         zip: {
           title: "ZIP をダウンロード",
           body: "このページの **ダウンロード** ボタンを押すと、このプロジェクトの GitHub Releases から ZIP が直接ダウンロードされます。",
