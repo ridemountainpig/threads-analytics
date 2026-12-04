@@ -16,11 +16,13 @@ Threads Analytics デスクトップ版では、Threads のデータを Mac 内�
 
 ## ダウンロードとインストール
 
-1. [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases) を開き、macOS 用 ZIP が含まれる最新のリリースを選びます。プレビュー版は **Pre-release** と表示され、**Latest** には含まれません。
-2. **Assets** から、`Threads-Analytics-0.1.0-macos-arm64.zip` のようにファイル名に `macos-arm64` を含む ZIP をダウンロードします。
-3. Finder で ZIP を開きます。
-4. **Threads Analytics** を「アプリケーション」フォルダへドラッグします。
-5. 「アプリケーション」から **Threads Analytics** を開きます。
+1. [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases) を開き、最新のリリースを選びます。プレビュー版は **Pre-release** と表示され、**Latest** には含まれません。
+2. **Assets** から、`Threads-Analytics-<version>-macos-arm64.dmg` のようにファイル名が `macos-arm64.dmg` で終わる DMG をダウンロードします。
+3. DMG をダブルクリックすると、**Threads Analytics** と「アプリケーション」フォルダへのショートカットが並んだウインドウが開きます。
+4. **Threads Analytics** を「アプリケーション」の上へドラッグします。
+5. 「アプリケーション」から **Threads Analytics** を開き、Finder のサイドバーで **Threads Analytics** ディスクを取り出します。
+
+1.1.0 以前のリリースは ZIP（`…-macos-arm64.zip`）のみです。Finder で開き、展開された **Threads Analytics** を「アプリケーション」へドラッグしてください。新しいリリースにも ZIP が含まれますが、これはインストール済みの App が自動アップデートに使うもので、インストールには不要です。
 
 インストールファイルは、このプロジェクトの GitHub Releases からのみダウンロードしてください。
 
@@ -51,9 +53,9 @@ Threads Analytics デスクトップ版では、Threads のデータを Mac 内�
 
 アップデートが完了しない場合や、通知に「インストール」ではなく「ダウンロード」が表示される場合（0.1.0 のベータ版など、アプリ内アップデートに対応していないバージョン）は、手動でアップデートします。
 
-1. 更新の通知または「設定」→「このアプリについて」で「ダウンロード」を選択すると、ブラウザで最新版の ZIP がダウンロードされます。[GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases) から直接ダウンロードすることもできます。
+1. 更新の通知または「設定」→「このアプリについて」で「ダウンロード」を選択すると、ブラウザで最新版の DMG（1.1.0 以前のリリースでは ZIP）がダウンロードされます。[GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases) から直接ダウンロードすることもできます。
 2. Threads Analytics を終了します。
-3. ZIP を展開し、新しい App を「アプリケーション」へドラッグして、既存の App を置き換えます。
+3. DMG を開き、新しい App を「アプリケーション」へドラッグして、既存の App を置き換えます。
 
 App をアップデートしても、同期済みのデータは削除されません。
 
@@ -71,9 +73,9 @@ App をアンインストールするには、Threads Analytics を終了し、�
 
 ## よくある質問
 
-### ダウンロードできる macOS ZIP が見つからない
+### ダウンロードできる macOS DMG が見つからない
 
-そのリリースにはデスクトップ版が含まれていない可能性があります。Release の Assets を確認し、GitHub が自動生成する `Source code` ZIP はダウンロードしないでください。
+そのリリースにはデスクトップ版が含まれていないか、DMG 提供前（1.1.0 以前）のリリースの可能性があります。後者の場合は `macos-arm64.zip` をダウンロードしてください。Release の Assets を確認し、GitHub が自動生成する `Source code` ZIP はダウンロードしないでください。
 
 ### Intel Mac で使用できますか？
 

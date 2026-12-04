@@ -34,8 +34,8 @@ function nativeCommands(): NativeSdkCommands | undefined {
 }
 
 // Installs an available update in place when the desktop app can, otherwise
-// links its ZIP. The link is a plain one, so the desktop app hands it to the
-// system browser (external_links in desktop/app.json).
+// links its DMG (or ZIP). The link is a plain one, so the desktop app hands it
+// to the system browser (external_links in desktop/app.json).
 export function UpdateAction({ status, labels, size }: UpdateActionProps) {
   const [installFailed, setInstallFailed] = useState(false);
   const version = status.latest?.label;

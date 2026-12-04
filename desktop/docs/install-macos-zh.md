@@ -16,11 +16,13 @@ Threads Analytics 桌面版會將 Threads 資料儲存在你的 Mac，不需要�
 
 ## 下載與安裝
 
-1. 前往 [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases)，選擇最新且附有 macOS ZIP 的版本。預覽版會標示為 **Pre-release**，不會出現在 **Latest** 之下。
-2. 在 **Assets** 下載檔名包含 `macos-arm64` 的 ZIP 檔，例如 `Threads-Analytics-0.1.0-macos-arm64.zip`。
-3. 在 Finder 中打開 ZIP 檔。
-4. 將 **Threads Analytics** 拖曳到「應用程式」資料夾。
-5. 從「應用程式」打開 **Threads Analytics**。
+1. 前往 [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases)，選擇最新的版本。預覽版會標示為 **Pre-release**，不會出現在 **Latest** 之下。
+2. 在 **Assets** 下載檔名結尾是 `macos-arm64.dmg` 的 DMG 檔，例如 `Threads-Analytics-<version>-macos-arm64.dmg`。
+3. 雙擊 DMG 檔，會跳出一個視窗，裡面有 **Threads Analytics** 和「應用程式」資料夾的捷徑。
+4. 將 **Threads Analytics** 拖曳到「應用程式」上。
+5. 從「應用程式」打開 **Threads Analytics**，再到 Finder 側邊欄退出 **Threads Analytics** 磁碟。
+
+1.1.0 及更早的版本只提供 ZIP（`…-macos-arm64.zip`）：在 Finder 中打開後，將解壓縮出的 **Threads Analytics** 拖曳到「應用程式」。新版本也會附上 ZIP，那是給已安裝的 App 自動更新用的，安裝時不需要下載。
 
 請只從本專案的 GitHub Releases 下載安裝檔。
 
@@ -51,9 +53,9 @@ Threads Analytics 桌面版會將 Threads 資料儲存在你的 Mac，不需要�
 
 如果更新無法完成，或提示中顯示的是「下載」而不是「安裝」（沒有 App 內更新的版本，例如 0.1.0 beta 版），請手動更新：
 
-1. 在更新提示或「設定」→「關於」選擇「下載」，瀏覽器會下載最新版的 ZIP；也可以直接從 [GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases) 下載。
+1. 在更新提示或「設定」→「關於」選擇「下載」，瀏覽器會下載最新版的 DMG（1.1.0 及更早的版本是 ZIP）；也可以直接從 [GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases) 下載。
 2. 結束 Threads Analytics。
-3. 解壓縮後，將新版拖入「應用程式」並選擇取代舊版。
+3. 打開 DMG，將新版拖曳到「應用程式」並選擇取代舊版。
 
 更新 App 不會刪除已同步的資料。
 
@@ -71,9 +73,9 @@ Threads Analytics 桌面版會將 Threads 資料儲存在你的 Mac，不需要�
 
 ## 常見問題
 
-### 找不到可下載的 macOS ZIP
+### 找不到可下載的 macOS DMG
 
-該版本可能尚未提供桌面版。請查看 Release 說明中的 Assets，不要下載 GitHub 自動產生的 `Source code` ZIP。
+該版本可能尚未提供桌面版，或是在 DMG 推出之前（1.1.0 及更早）發佈的，這時請下載它的 `macos-arm64.zip`。請查看 Release 說明中的 Assets，不要下載 GitHub 自動產生的 `Source code` ZIP。
 
 ### Intel Mac 可以使用嗎？
 
