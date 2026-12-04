@@ -21,12 +21,14 @@ export function SegmentedControl<T extends string>({
   options,
   className,
   label,
+  disabled = false,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: Array<SegmentedOption<T>>;
   className?: string;
   label?: string;
+  disabled?: boolean;
 }) {
   const buttonRefs = useRef(new Map<T, HTMLButtonElement>());
   const [pill, setPill] = useState<{ x: number; width: number } | null>(null);
@@ -40,7 +42,7 @@ export function SegmentedControl<T extends string>({
   // Radio-group contract: one tab stop, arrow keys move the selection.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = options.findIndex((option) => option.value === value);
-    if (index < 0) return;
+    if (disabled || index < 0) return;
     const step =
       event.key === "ArrowRight" || event.key === "ArrowDown"
         ? 1
@@ -62,8 +64,13 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
+      aria-disabled={disabled || undefined}
       onKeyDown={onKeyDown}
-      className={cn("bg-muted/70 relative inline-flex items-center rounded-full p-0.5", className)}
+      className={cn(
+        "bg-muted/70 relative inline-flex items-center rounded-full p-0.5",
+        disabled && "opacity-50",
+        className,
+      )}
     >
       {pill && (
         <span
@@ -82,6 +89,7 @@ export function SegmentedControl<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === option.value}
+          disabled={disabled}
           tabIndex={value === option.value ? 0 : -1}
           aria-label={option.icon ? option.label : undefined}
           title={option.icon ? option.label : undefined}

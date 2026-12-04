@@ -252,3 +252,13 @@
     transform: translateX(3px);
   }
 }
+
+/* The year-in-review loader's bar while the number of post pages is unknown. */
+@keyframes wrapped-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

@@ -31,7 +31,14 @@ const nextConfig: NextConfig = {
         // The standalone server lives inside the signed .app bundle. Persisting
         // the fetch/ISR cache to .next/cache would write into that bundle at
         // runtime and break its code signature, so keep the cache in memory.
-        experimental: { isrFlushToDisk: false },
+        experimental: {
+          isrFlushToDisk: false,
+          // proxy.ts runs on every route, and Next buffers proxied request
+          // bodies up to this cap, cutting the rest. The year-in-review export
+          // posts its video through /api/wrapped/save, so allow what that
+          // route accepts (MAX_BYTES there).
+          proxyClientMaxBodySize: "200mb",
+        },
       }
     : {}),
   async headers() {
