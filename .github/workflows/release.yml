@@ -6,17 +6,21 @@ name: Release
 #                  that neither the v<version> tag nor the X.Y.Z image exists
 #   package-macos  builds the Apple silicon app on a macOS runner, signs it
 #                  with a Developer ID, notarizes and staples it, and zips it
+#   package-dmg    wraps that stapled app in a drag-to-Applications DMG on a
+#                  fresh macOS runner, then signs, notarizes and staples it
 #   image          meanwhile builds the image with docker-publish.yml,
 #                  pushes it as sha-<short sha> and smoke-tests that digest
 #                  on amd64 and arm64
-#   tag-image      once both have passed, tags that exact image X.Y.Z
+#   tag-image      once all of them have passed, tags that exact image X.Y.Z
 #   publish        signs the update feed for the ZIP and creates the GitHub
-#                  Release tagged v<version>, always as a pre-release
+#                  Release tagged v<version> with the ZIP and the DMG, always
+#                  as a pre-release
 # Existing installs see none of it until Promote Release (promote.yml) points
 # `latest`, X.Y and X at the image and publishes the release.
 #
-# package-macos and publish read secrets from the desktop-release
-# environment. Signing and notarization (package-macos):
+# package-macos, package-dmg and publish read secrets from the
+# desktop-release environment. Signing and notarization (package-macos and
+# package-dmg):
 #   MACOS_CERTIFICATE_P12       base64 of the Developer ID Application .p12
 #   MACOS_CERTIFICATE_PASSWORD  password of that .p12
 #   MACOS_SIGNING_IDENTITY      e.g. "Developer ID Application: Name (TEAMID)"
@@ -35,7 +39,11 @@ name: Release
 #   version input  → 1.0.0
 #   tag            → v1.0.0
 #   assets         → Threads-Analytics-1.0.0-macos-arm64.zip (+ .sha256),
+#                    Threads-Analytics-1.0.0-macos-arm64.dmg (+ .sha256),
 #                    native-update.json
+# The ZIP is what the in-app updater installs (the feed names it), so it
+# stays; the DMG is what people download by hand, and the website's download
+# button and the app's Download fallback link to it.
 #   image          → ghcr.io/<owner>/<repo>:1.0.0
 # Installed apps and the website's download page skip pre-releases, so the
 # release can be tested before it is promoted.
@@ -83,6 +91,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       asset: ${{ steps.release.outputs.asset }}
+      dmg_asset: ${{ steps.release.outputs.dmg_asset }}
     steps:
       - name: Require the main branch
         if: github.ref != 'refs/heads/main'
@@ -154,6 +163,7 @@ jobs:
             echo "version=$VERSION"
             echo "tag=$tag"
             echo "asset=${ASSET_PREFIX}-${VERSION}-macos-arm64.zip"
+            echo "dmg_asset=${ASSET_PREFIX}-${VERSION}-macos-arm64.dmg"
           } >> "$GITHUB_OUTPUT"
 
       # Running images compare their version tag's digest against `latest`, so
@@ -400,6 +410,233 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/AuthKey.p8"
 
+  # Wraps the stapled app from package-macos in the DMG people install from:
+  # a window with the app, an Applications link, and a background pointing
+  # from one to the other (desktop/dmg). It runs on a fresh runner that
+  # installs only the hash-pinned dmgbuild and runs none of the app's code,
+  # so the signing identity it imports never shares a machine with that code.
+  package-dmg:
+    needs: [validate, package-macos]
+    runs-on: macos-15
+    environment: desktop-release
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
+    env:
+      ASSET: ${{ needs.validate.outputs.asset }}
+      DMG_ASSET: ${{ needs.validate.outputs.dmg_asset }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # dmgbuild needs Python 3.11 or newer.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download release build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-release
+          path: ${{ runner.temp }}/release
+
+      # The DMG holds exactly the app package-macos verified, stapled ticket
+      # included.
+      - name: Extract the verified app
+        working-directory: ${{ runner.temp }}/release
+        env:
+          EXPECTED_SHA256: ${{ needs.package-macos.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c "$ASSET.sha256"
+          if [[ "$(cut -d ' ' -f 1 "$ASSET.sha256")" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::The downloaded build is not the one package-macos verified"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -x -k "$ASSET" "$RUNNER_TEMP/app"
+
+      # dmgbuild and the window it builds need no secrets, so they run before
+      # the identity is imported and never alongside it.
+      - name: Build disk image
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/python" -m pip install --disable-pip-version-check \
+            --require-hashes --only-binary=:all: --requirement desktop/dmg/requirements.txt
+          DMGBUILD="$RUNNER_TEMP/dmgbuild/bin/dmgbuild" node desktop/scripts/package-dmg.mjs \
+            --app "$RUNNER_TEMP/app/${APP_NAME}.app" \
+            --output "$RUNNER_TEMP/$DMG_ASSET"
+
+      # The signing and notarization steps are the same as package-macos's and
+      # stay inline like them, so no earlier step can change what runs with
+      # the secrets.
+      - name: Import signing certificate
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          INTERMEDIATE_SHA256: f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+        run: |
+          set -euo pipefail
+          shopt -s extglob
+          # package-macos.mjs trims the identity too, so a pasted newline matches.
+          SIGNING_IDENTITY="${SIGNING_IDENTITY##+([[:space:]])}"
+          SIGNING_IDENTITY="${SIGNING_IDENTITY%%+([[:space:]])}"
+          if [[ -z "$CERTIFICATE_P12" || -z "$CERTIFICATE_PASSWORD" || -z "$SIGNING_IDENTITY" ]]; then
+            echo "::error::MACOS_CERTIFICATE_P12, MACOS_CERTIFICATE_PASSWORD, and MACOS_SIGNING_IDENTITY secrets are required"
+            exit 1
+          fi
+
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -base64 24)"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
+            https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          echo "$INTERMEDIATE_SHA256  $RUNNER_TEMP/DeveloperIDG2CA.cer" | shasum -a 256 -c -
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          # -x: the private key can sign but never be exported from the keychain.
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign -x
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/signing.p12"
+
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          if [[ "$identities" != *"\"$SIGNING_IDENTITY\""* ]]; then
+            echo "::error::MACOS_SIGNING_IDENTITY does not match a valid identity in MACOS_CERTIFICATE_P12"
+            echo "$identities"
+            exit 1
+          fi
+
+      # A disk image carries no executable code, so no hardened runtime; the
+      # secure timestamp is what notarization needs.
+      - name: Sign disk image
+        env:
+          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          shopt -s extglob
+          SIGNING_IDENTITY="${SIGNING_IDENTITY##+([[:space:]])}"
+          SIGNING_IDENTITY="${SIGNING_IDENTITY%%+([[:space:]])}"
+          codesign --force --sign "$SIGNING_IDENTITY" --timestamp "$RUNNER_TEMP/$DMG_ASSET"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          codesign --verify --strict --verbose=2 "$RUNNER_TEMP/$DMG_ASSET"
+
+      # notarytool takes a disk image as it is; one submission covers the
+      # image, and the app inside already carries its own ticket.
+      - name: Notarize disk image
+        working-directory: ${{ runner.temp }}
+        env:
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$API_KEY_P8" || -z "$API_KEY_ID" || -z "$API_ISSUER_ID" ]]; then
+            echo "::error::APPLE_API_KEY_P8, APPLE_API_KEY_ID, and APPLE_API_ISSUER_ID secrets are required"
+            exit 1
+          fi
+
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$API_KEY_P8" > "$key"
+          auth=(--key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID")
+
+          result="$(xcrun notarytool submit "$DMG_ASSET" "${auth[@]}" --wait --timeout 4h --output-format json)" || true
+          echo "$result"
+          field() {
+            node -e 'const s = process.argv[1]; try { console.log(JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1))[process.argv[2]] ?? ""); } catch { console.log(""); }' "$result" "$1"
+          }
+          status="$(field status)"
+          if [[ "$status" != "Accepted" ]]; then
+            submission_id="$(field id)"
+            if [[ -n "$submission_id" ]]; then xcrun notarytool log "$submission_id" "${auth[@]}" || true; fi
+            echo "::error::Notarization did not succeed (status: ${status:-unknown}, submission: ${submission_id:-none})"
+            exit 1
+          fi
+
+          xcrun stapler staple "$DMG_ASSET"
+
+      # Checks what a person gets: a notarized image that mounts to the
+      # stapled app and an Applications link, and nothing else.
+      - name: Verify disk image
+        run: |
+          set -euo pipefail
+          dmg="$RUNNER_TEMP/$DMG_ASSET"
+          hdiutil verify "$dmg"
+          codesign --verify --strict --verbose=2 "$dmg"
+          for attempt in 1 2 3; do
+            if xcrun stapler validate "$dmg"; then break; fi
+            if (( attempt == 3 )); then exit 1; fi
+            sleep 20
+          done
+          assessment="$(spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg" 2>&1)" || true
+          echo "$assessment"
+          if [[ "$assessment" != *"source=Notarized Developer ID"* ]]; then
+            echo "::error::Gatekeeper does not accept the disk image as notarized"
+            exit 1
+          fi
+
+          mount="$RUNNER_TEMP/mount"
+          mkdir -p "$mount"
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mount" > /dev/null
+          trap 'hdiutil detach "$mount" -force > /dev/null || true' EXIT
+          visible="$(cd "$mount" && find . -mindepth 1 -maxdepth 1 ! -name '.*' | sort | tr '\n' '|')"
+          if [[ "$visible" != "./Applications|./${APP_NAME}.app|" ]]; then
+            echo "::error::The disk image must show only ${APP_NAME}.app and Applications, found: $visible"
+            exit 1
+          fi
+          if [[ "$(readlink "$mount/Applications")" != "/Applications" ]]; then
+            echo "::error::Applications must link to /Applications"
+            exit 1
+          fi
+          test -f "$mount/.DS_Store"
+          app="$mount/${APP_NAME}.app"
+          bundle_version="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
+          if [[ "$bundle_version" != "$VERSION" ]]; then
+            echo "::error::The disk image holds version $bundle_version, expected $VERSION"
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+
+      - name: Checksum disk image
+        id: checksum
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          shasum -a 256 "$DMG_ASSET" > "$DMG_ASSET.sha256"
+          cat "$DMG_ASSET.sha256"
+          echo "sha256=$(cut -d ' ' -f 1 "$DMG_ASSET.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload disk image
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: desktop-release-dmg
+          path: |
+            ${{ runner.temp }}/${{ needs.validate.outputs.dmg_asset }}
+            ${{ runner.temp }}/${{ needs.validate.outputs.dmg_asset }}.sha256
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/AuthKey.p8"
+
   # Runs alongside package-macos. The image is pushed only as sha-<short sha>;
   # nothing that deployments pull changes here.
   image:
@@ -414,9 +651,9 @@ jobs:
       version: ${{ needs.validate.outputs.version }}
 
   # Tags the digest the image job pushed, so X.Y.Z is exactly the image that
-  # was smoke-tested, and only once the Mac app has passed as well.
+  # was smoke-tested, and only once the Mac app and its DMG have passed too.
   tag-image:
-    needs: [validate, package-macos, image]
+    needs: [validate, package-macos, package-dmg, image]
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -443,7 +680,7 @@ jobs:
   # key (which lets a feed reach every installed app) never shares a machine
   # with that code, and only this job gets the write-scoped token.
   publish:
-    needs: [validate, package-macos, tag-image]
+    needs: [validate, package-macos, package-dmg, tag-image]
     runs-on: ubuntu-latest
     environment: desktop-release
     permissions:
@@ -452,6 +689,7 @@ jobs:
       VERSION: ${{ needs.validate.outputs.version }}
       TAG: ${{ needs.validate.outputs.tag }}
       ASSET: ${{ needs.validate.outputs.asset }}
+      DMG_ASSET: ${{ needs.validate.outputs.dmg_asset }}
     steps:
       # Only for desktop/app.json, CHANGELOG.md, and the signing and changelog
       # scripts, which use Node built-ins alone.
@@ -465,21 +703,29 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # desktop-release (the ZIP) and desktop-release-dmg, side by side.
       - name: Download release build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: desktop-release
+          pattern: desktop-release*
+          merge-multiple: true
           path: ${{ runner.temp }}/release
 
-      - name: Check release build checksum
+      - name: Check release build checksums
         working-directory: ${{ runner.temp }}/release
         env:
           EXPECTED_SHA256: ${{ needs.package-macos.outputs.sha256 }}
+          EXPECTED_DMG_SHA256: ${{ needs.package-dmg.outputs.sha256 }}
         run: |
           set -euo pipefail
           sha256sum -c "$ASSET.sha256"
           if [[ "$(cut -d ' ' -f 1 "$ASSET.sha256")" != "$EXPECTED_SHA256" ]]; then
             echo "::error::The downloaded build is not the one package-macos verified"
+            exit 1
+          fi
+          sha256sum -c "$DMG_ASSET.sha256"
+          if [[ "$(cut -d ' ' -f 1 "$DMG_ASSET.sha256")" != "$EXPECTED_DMG_SHA256" ]]; then
+            echo "::error::The downloaded disk image is not the one package-dmg verified"
             exit 1
           fi
 
@@ -510,6 +756,7 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(cut -d ' ' -f 1 "$RUNNER_TEMP/release/$ASSET.sha256")"
+          dmg_sha="$(cut -d ' ' -f 1 "$RUNNER_TEMP/release/$DMG_ASSET.sha256")"
           changes="$(node desktop/scripts/changelog-section.mjs "$VERSION")"
 
           {
@@ -517,7 +764,7 @@ jobs:
             cat <<NOTES
           ### Mac app
 
-          macOS, Apple silicon (arm64) only. Signed with a Developer ID and notarized by Apple. Installed copies that offer **Install** in their update notice update themselves; see the install guide for a first install or a manual update:
+          macOS, Apple silicon (arm64) only. Signed with a Developer ID and notarized by Apple. To install, download \`$DMG_ASSET\`, open it, and drag **Threads Analytics** into **Applications**. Installed copies that offer **Install** in their update notice update themselves; see the install guide for a first install or a manual update:
 
           - [Install guide (English)](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/desktop/docs/install-macos.md)
           - [安裝說明（繁體中文）](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/desktop/docs/install-macos-zh.md)
@@ -538,9 +785,10 @@ jobs:
 
           | File | SHA-256 |
           | --- | --- |
+          | \`$DMG_ASSET\` | \`$dmg_sha\` |
           | \`$ASSET\` | \`$sha\` |
 
-          \`native-update.json\` is the signed update feed installed apps read.
+          The DMG is for installing by hand; the ZIP is what installed apps download when they update themselves. \`native-update.json\` is the signed update feed installed apps read.
 
           Built from ${GITHUB_SHA}.
 
@@ -562,6 +810,8 @@ jobs:
             --prerelease
           )
           gh release create "${args[@]}" \
+            "$RUNNER_TEMP/release/$DMG_ASSET" \
+            "$RUNNER_TEMP/release/$DMG_ASSET.sha256" \
             "$RUNNER_TEMP/release/$ASSET" \
             "$RUNNER_TEMP/release/$ASSET.sha256" \
             "$RUNNER_TEMP/release/native-update.json"

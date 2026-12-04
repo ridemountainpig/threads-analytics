@@ -50,6 +50,7 @@ pnpm desktop:dev:web        # Start the desktop Next.js development server
 pnpm desktop:build:web      # Build and stage the Next.js runtime in desktop/dist
 pnpm desktop:package:check  # Verify the pinned Node runtime and native SQLite ABI
 pnpm desktop:package:macos  # Build and package the macOS app bundle (ad-hoc signed unless MACOS_SIGNING_IDENTITY is set)
+pnpm desktop:package:dmg    # Wrap the packaged app in the drag-to-Applications DMG (needs Python 3.11+)
 pnpm desktop:open:macos     # Open the packaged app
 ```
 

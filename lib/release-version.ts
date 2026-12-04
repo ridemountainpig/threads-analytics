@@ -77,12 +77,20 @@ export interface DesktopReleaseAsset {
   browser_download_url: string;
 }
 
+// The ZIP is what the in-app updater installs, so it is what marks a release
+// as a desktop release. Releases after 1.1.0 also ship a DMG, which opens
+// a window to drag the app into Applications and is the better manual
+// download.
 export const DESKTOP_ASSET_SUFFIX = "-macos-arm64.zip";
+export const DESKTOP_DISK_IMAGE_SUFFIX = "-macos-arm64.dmg";
 
 // Matched on the exact suffix so the checksum published next to the build
 // (…-macos-arm64.zip.sha256) never stands in for it.
-function findDesktopAsset(release: DesktopReleaseCandidate): DesktopReleaseAsset | undefined {
-  return release.assets.find((asset) => asset.name.endsWith(DESKTOP_ASSET_SUFFIX));
+function findAsset(
+  release: DesktopReleaseCandidate,
+  suffix: string,
+): DesktopReleaseAsset | undefined {
+  return release.assets.find((asset) => asset.name.endsWith(suffix));
 }
 
 // The asset's download URL, if it is one of the repository's own release
@@ -106,7 +114,10 @@ export function releaseDownloadUrl(asset: DesktopReleaseAsset, repository: strin
 export interface DesktopReleasePick<T extends DesktopReleaseCandidate> {
   release: T;
   version: string;
+  /** The ZIP the in-app updater installs. */
   asset: DesktopReleaseAsset;
+  /** What a person downloads by hand: the DMG, or the ZIP for 1.1.0 and earlier. */
+  download: DesktopReleaseAsset;
 }
 
 // The newest published release that actually ships a desktop build. Releases
@@ -126,7 +137,7 @@ export function pickLatestDesktopRelease<T extends DesktopReleaseCandidate>(
 
   for (const release of releases) {
     if (release.draft) continue;
-    const asset = findDesktopAsset(release);
+    const asset = findAsset(release, DESKTOP_ASSET_SUFFIX);
     if (!asset) continue;
     const parsed = parseReleaseVersion(release.tag_name);
     if (!parsed) continue;
@@ -134,11 +145,14 @@ export function pickLatestDesktopRelease<T extends DesktopReleaseCandidate>(
     if (!isPrereleaseVersion && release.prerelease) continue;
     if (isPrereleaseVersion && !includePrereleases) continue;
     if (!best || compareReleaseVersions(parsed, best.parsed) > 0) {
-      best = { release, version: release.tag_name.replace(/^v/, ""), asset, parsed };
+      const download = findAsset(release, DESKTOP_DISK_IMAGE_SUFFIX) ?? asset;
+      best = { release, version: release.tag_name.replace(/^v/, ""), asset, download, parsed };
     }
   }
 
-  return best ? { release: best.release, version: best.version, asset: best.asset } : null;
+  if (!best) return null;
+  const { release, version, asset, download } = best;
+  return { release, version, asset, download };
 }
 
 // Whether the Native SDK updater can move this build forward. It compares

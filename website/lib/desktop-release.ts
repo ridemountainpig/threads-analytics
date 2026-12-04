@@ -6,13 +6,19 @@ import { siteConfig } from "./site";
 // this lowers the route's revalidate below the layout's daily one.
 const ONE_HOUR = 3600;
 
-// Named by .github/workflows/release.yml.
-const assetPattern = /-macos-arm64\.zip$/;
+// Named by .github/workflows/release.yml. Releases after 1.1.0 ship a DMG
+// that opens a drag-to-Applications window; older ones only the ZIP, which
+// installed apps still update from. The DMG is offered whenever there is one.
+const diskImagePattern = /-macos-arm64\.dmg$/;
+const zipPattern = /-macos-arm64\.zip$/;
+
+export type DesktopReleaseFormat = "dmg" | "zip";
 
 export type DesktopRelease = {
   version: string;
+  format: DesktopReleaseFormat;
   fileName: string;
-  /** Direct link to the ZIP on GitHub Releases. */
+  /** Direct link to the DMG (or ZIP) on GitHub Releases. */
   downloadUrl: string;
   bytes: number;
   /** The release page with its notes. */
@@ -29,12 +35,17 @@ type GithubRelease = {
 
 function toDownload(release: GithubRelease): DesktopRelease | null {
   if (release.draft || release.prerelease) return null;
-  const asset = release.assets.find(({ name }) => assetPattern.test(name));
-  if (!asset?.browser_download_url.startsWith(`${siteConfig.github}/releases/download/`)) {
-    return null;
-  }
+  const isOwnDownload = (url: string) => url.startsWith(`${siteConfig.github}/releases/download/`);
+  const find = (pattern: RegExp) =>
+    release.assets.find(
+      ({ name, browser_download_url }) => pattern.test(name) && isOwnDownload(browser_download_url),
+    );
+  const diskImage = find(diskImagePattern);
+  const asset = diskImage ?? find(zipPattern);
+  if (!asset) return null;
   return {
     version: release.tag_name.replace(/^v/, ""),
+    format: diskImage ? "dmg" : "zip",
     fileName: asset.name,
     downloadUrl: asset.browser_download_url,
     bytes: asset.size,
@@ -44,8 +55,8 @@ function toDownload(release: GithubRelease): DesktopRelease | null {
 
 /**
  * The release GitHub marks Latest, which Promote Release sets and installed
- * apps read their update feed from; null when it ships no macOS ZIP or GitHub
- * can't be reached.
+ * apps read their update feed from; null when it ships no macOS download or
+ * GitHub can't be reached.
  */
 export async function getDesktopRelease(): Promise<DesktopRelease | null> {
   const repo = new URL(siteConfig.github).pathname;

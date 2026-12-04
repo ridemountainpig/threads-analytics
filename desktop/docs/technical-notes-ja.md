@@ -18,6 +18,7 @@ desktop/
 ├── build.zig
 ├── build.zig.zon
 ├── assets/
+├── dmg/                    # ディスクイメージのウインドウ：dmgbuild の設定と背景
 ├── src/                    # Native SDK のライフサイクルと WebView シェル
 ├── runtime/                # SQLite アダプター、マイグレーション、サーバーランチャー
 ├── scripts/                # Next.js の開発、ステージング、パッケージング
@@ -48,13 +49,15 @@ Threads アクセストークンは暗号化されます。開発環境では鍵
 
 リリースは GitHub Actions の **Release** workflow（`.github/workflows/release.yml`）から手動で実行します。Mac アプリとダッシュボードの Docker イメージを、同じコミットから同じバージョンとして公開します。`main` で実行し、`1.0.0` のような接尾辞のないバージョンを入力してください。
 
-Native SDK の updater はバンドルのバージョンを比較し、バンドルにはプレリリースの接尾辞を含められないため、すべてのリリースで接尾辞のない `X.Y.Z` バージョンを使います。workflow はバージョンが `desktop/app.json` と `package.json` の両方と一致することを確認し、Apple silicon runner でアプリをビルドして `Threads-Analytics-<version>-macos-arm64.zip` と SHA-256 ファイルを作成し、`v<version>` タグと GitHub Release を作成します。すべてのリリースはプレリリースとして作成され、正式版に切り替えるまでインストール済みのアプリとウェブサイトのダウンロードページはこれを無視します。
+Native SDK の updater はバンドルのバージョンを比較し、バンドルにはプレリリースの接尾辞を含められないため、すべてのリリースで接尾辞のない `X.Y.Z` バージョンを使います。workflow はバージョンが `desktop/app.json` と `package.json` の両方と一致することを確認し、Apple silicon runner でアプリをビルドして `Threads-Analytics-<version>-macos-arm64.zip` と、それを包んだ `Threads-Analytics-<version>-macos-arm64.dmg` を、それぞれ SHA-256 ファイル付きで作成し、`v<version>` タグと GitHub Release を作成します。すべてのリリースはプレリリースとして作成され、正式版に切り替えるまでインストール済みのアプリとウェブサイトのダウンロードページはこれを無視します。
 
 バージョンを上げるときは `CHANGELOG.md` に `## X.Y.Z` セクションも追加します。PR タイトルの一覧ではなく、ユーザー向けの文章で書きます。リリースノートはこのセクション（`desktop/scripts/changelog-section.mjs` が読み取ります）から始まり、Mac アプリのインストールガイド、イメージの `docker pull` コマンド、折りたたまれたアセットとチェックサムの表が続きます。セクションがない、または空の場合は workflow がビルド前に失敗し、`pnpm desktop:test` も現在の `package.json` のバージョンにセクションがあることを確認します。`update_notes` 入力はアプリの更新ダイアログにだけ使われます。
 
 アプリのビルドと並行して、workflow は `.github/workflows/docker-publish.yml`（リリースの合間に `main` を `latest` として公開する workflow）を呼び出し、Docker イメージをビルドします。リリース用のイメージにはバージョンが埋め込まれ、ダッシュボードには `sha-…` ではなくバージョンが表示されます。プッシュされるのは `sha-<short sha>` タグだけで、プッシュしたダイジェストをネイティブの amd64 と arm64 の runner でスモークテストします。アプリとイメージの両方が通ったら、workflow はそのイメージに `X.Y.Z` タグを付けてリリースを作成します。タグとイメージのバージョンがまだ存在しないことは最初に確認済みで、公開済みの `X.Y.Z` が動かされることはありません。ZIP と `ghcr.io/ridemountainpig/threads-analytics:X.Y.Z` でプレリリースをテストしたら、同じバージョンで **Promote Release**（`.github/workflows/promote.yml`）を実行します。再ビルドせずに `latest`・`X.Y`・`X`（0.x では `0` は付けません）を同じイメージに向け、リリースを Latest として公開します。最新の正式リリースより古いバージョンは拒否されるため、`latest` が古いバージョンに戻ることはありません。
 
 workflow は `desktop-release` environment の secrets から Developer ID 証明書を一時キーチェーンに読み込み、その ID でアプリをパッケージ化し、sidecar と署名済みシェルの両方をスモークテスト（`pnpm desktop:smoke:macos --shell`）してから、App Store Connect API キーで Apple の公証サービスに提出して、ZIP 化の前に公証チケットをステープルします。検証ステップでは、展開したアプリのステープル済みチケットと Gatekeeper の評価に加えて、ZIP にアプリだけが含まれ、その bundle id が manifest と一致し、バージョンがリリースバージョンで、実行ファイルが arm64 であることを確認します。必要な secrets は workflow ファイルの冒頭に記載しています。`desktop-release` environment に置き、デプロイ対象ブランチを `main` に制限して、他のブランチの workflow から読めないようにしてください。
+
+ユーザーがインストールに使う DMG は、別の `package-dmg` job が新しい macOS runner で作成します。検証済みの ZIP からチケットをステープル済みのアプリを取り出し、`pnpm desktop:package:dmg`（`desktop/scripts/package-dmg.mjs`。`desktop/dmg/requirements.txt` でハッシュ固定した [dmgbuild](https://github.com/dmgbuild/dmgbuild) を実行）で、アプリ、「アプリケーション」へのリンク、`desktop/dmg/background.png` の背景（`desktop/dmg/background.html` から 1x と 2x で描画）を並べたウインドウの DMG にまとめ、署名・公証・ステープルします。この job はほかに何もインストールせず、アプリのコードも実行しないため、インポートした署名 ID がそのコードと同じマシンに置かれることはありません。検証ステップでは、イメージの Gatekeeper 評価と、マウントするとアプリと「アプリケーション」へのリンクだけがあり、アプリがそのバージョンでチケットがステープルされていることを確認します。更新フィードとアプリ内アップデートが使うため、リリースには ZIP も引き続き含まれます。ウェブサイトのダウンロードボタンとアプリの「ダウンロード」フォールバックは、リリースに DMG があればそちらを指します。ローカルでウインドウを確認するには、`pnpm desktop:package:macos` の後に `pnpm desktop:package:dmg` を実行します（Python 3.11 以降が必要）。`MACOS_SIGNING_IDENTITY` が未設定の場合、DMG は署名されません。
 
 workflow はリリースバージョンを `THREADS_ANALYTICS_DESKTOP_VERSION` としてビルドに渡します。`desktop/scripts/build-next.mjs` はこれを `NEXT_PUBLIC_DESKTOP_APP_VERSION` としてアプリに埋め込み（ローカルパッケージでは manifest のバージョンにフォールバック）、実行中のアプリはこの値を `-macos-arm64.zip` アセットを含む最新の GitHub Release と比較します。正式版のビルドに通知されるのは正式リリースだけで、これは接尾辞のない `X.Y.Z` バージョンで、かつプレリリースとしてマークされていないリリースです。以前の `0.1.0-beta.N` リリースのビルドには、より新しい正式リリースが優先して通知され、それがない場合はプレリリース接尾辞の付いたより新しいバージョンが通知されます。リリース一覧の最初のページにそのビルドの系統のバージョンがない場合、「設定」→「このアプリについて」は最新版であるとは表示せず、確認できなかったと表示します。すべてのリリースはプレリリースとして作成されるため、Promote Release で公開したときに初めてインストール済みのアプリに届きます。新しいバージョンがあるとダッシュボードにバナーが表示され、「設定」→「このアプリについて」にも反映されます。開発ビルドにはバージョンが埋め込まれないため、チェックは行われません。
 

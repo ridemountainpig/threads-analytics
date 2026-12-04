@@ -22,6 +22,7 @@
     "desktop:build:web": "node desktop/scripts/build-next.mjs",
     "desktop:package:check": "node desktop/scripts/package-macos.mjs --check",
     "desktop:package:macos": "node desktop/scripts/package-macos.mjs",
+    "desktop:package:dmg": "node desktop/scripts/package-dmg.mjs",
     "desktop:smoke:macos": "node desktop/scripts/smoke-test-app.mjs",
     "desktop:open:macos": "open 'desktop/zig-out/package/Threads Analytics.app'",
     "desktop:start:web": "node desktop/runtime/start-server.mjs",

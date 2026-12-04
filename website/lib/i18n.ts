@@ -343,6 +343,8 @@ export type DesktopGuideCopy = {
       body: string;
       /** Replaces `body` when the buttons fall back to the Releases page. */
       fallbackBody?: string;
+      /** Replaces `title` and `body` while the latest release has only a ZIP (1.1.0 and earlier). */
+      zip?: { title?: string; body: string };
     }[];
     setupTitle: string;
     setupDescription: string;
@@ -3192,29 +3194,44 @@ const desktopGuideEn: DesktopGuideCopy = {
     kicker: "Install",
     title: "Download, drag, open.",
     description:
-      "No installer and no Terminal. The app is a ZIP on the project's GitHub Releases page, and current releases are signed with a Developer ID and notarized by Apple.",
+      "No installer and no Terminal. The app is published on the project's GitHub Releases page, and current releases are signed with a Developer ID and notarized by Apple.",
     steps: [
       {
         index: "01",
-        title: "Download the ZIP",
-        body: "Select **Download** anywhere on this page. The ZIP comes straight from this project's GitHub Releases.",
+        title: "Download the DMG",
+        body: "Select **Download** anywhere on this page. The DMG comes straight from this project's GitHub Releases.",
         fallbackBody:
-          "Open GitHub Releases, pick the newest release that lists a macOS ZIP, and under **Assets** download the file ending in macos-arm64.zip — not the automatic Source code archive.",
+          "Open GitHub Releases, pick the newest release, and under **Assets** download the file ending in macos-arm64.dmg — not the automatic Source code archive.",
+        zip: {
+          title: "Download the ZIP",
+          body: "Select **Download** anywhere on this page. The ZIP comes straight from this project's GitHub Releases.",
+        },
       },
       {
         index: "02",
-        title: "Open it in Finder",
-        body: "Double-click the ZIP. Finder expands it into the Threads Analytics app.",
+        title: "Open it",
+        body: "Double-click the DMG. A window opens with the Threads Analytics app and your Applications folder.",
+        zip: {
+          title: "Open it in Finder",
+          body: "Double-click the ZIP. Finder expands it into the Threads Analytics app.",
+        },
       },
       {
         index: "03",
-        title: "Move it to Applications",
-        body: "Drag **Threads Analytics** into your Applications folder.",
+        title: "Drag it to Applications",
+        body: "In that window, drag **Threads Analytics** onto the **Applications** folder.",
+        zip: {
+          title: "Move it to Applications",
+          body: "Drag **Threads Analytics** into your Applications folder.",
+        },
       },
       {
         index: "04",
         title: "Open the app",
-        body: "Launch it from Applications. The first time, macOS asks whether to open an app downloaded from the internet — select **Open**.",
+        body: "Launch it from Applications, then eject the Threads Analytics disk in Finder's sidebar. The first time, macOS asks whether to open an app downloaded from the internet — select **Open**.",
+        zip: {
+          body: "Launch it from Applications. The first time, macOS asks whether to open an app downloaded from the internet — select **Open**.",
+        },
       },
     ],
     setupTitle: "Then connect your account",
@@ -3265,7 +3282,7 @@ const desktopGuideEn: DesktopGuideCopy = {
       {
         question: "How do I update the app?",
         answer:
-          "When a new release is out, a notice appears at the top of the dashboard. Select **Install** there or in **Settings** → **About**, or choose **Threads Analytics** → **Check for Updates…** in the menu bar, then **Install Update**. The app downloads the new version, checks it's signed by this project, then replaces itself and relaunches — so keep it in a folder you can write to, such as Applications. If the notice offers **Download** instead (early builds without in-app updates), quit the app, download the new ZIP and replace the copy in Applications.",
+          "When a new release is out, a notice appears at the top of the dashboard. Select **Install** there or in **Settings** → **About**, or choose **Threads Analytics** → **Check for Updates…** in the menu bar, then **Install Update**. The app downloads the new version, checks it's signed by this project, then replaces itself and relaunches — so keep it in a folder you can write to, such as Applications. If the notice offers **Download** instead (early builds without in-app updates), quit the app, download the new version, and drag it into Applications to replace the old copy.",
       },
       {
         question: "Where does the app keep my data?",
@@ -3395,29 +3412,44 @@ const desktopGuideZh: DesktopGuideCopy = {
     kicker: "安裝",
     title: "下載、拖曳、打開。",
     description:
-      "不用安裝程式，也不用開終端機。App 以 ZIP 檔發佈在本專案的 GitHub Releases，目前的版本都以 Developer ID 簽署、經過 Apple 公證。",
+      "不用安裝程式，也不用開終端機。App 發佈在本專案的 GitHub Releases，目前的版本都以 Developer ID 簽署、經過 Apple 公證。",
     steps: [
       {
         index: "01",
-        title: "下載 ZIP",
-        body: "點這一頁的任一個 **下載** 按鈕，ZIP 檔會直接從本專案的 GitHub Releases 下載。",
+        title: "下載 DMG",
+        body: "點這一頁的任一個 **下載** 按鈕，DMG 檔會直接從本專案的 GitHub Releases 下載。",
         fallbackBody:
-          "前往 GitHub Releases，選擇最新且附有 macOS ZIP 的版本，在 **Assets** 下載檔名結尾是 macos-arm64.zip 的檔案，不要下載自動產生的 Source code 壓縮檔。",
+          "前往 GitHub Releases，選擇最新的版本，在 **Assets** 下載檔名結尾是 macos-arm64.dmg 的檔案，不要下載自動產生的 Source code 壓縮檔。",
+        zip: {
+          title: "下載 ZIP",
+          body: "點這一頁的任一個 **下載** 按鈕，ZIP 檔會直接從本專案的 GitHub Releases 下載。",
+        },
       },
       {
         index: "02",
-        title: "在 Finder 打開",
-        body: "雙擊 ZIP 檔，Finder 會把它解壓縮成 Threads Analytics App。",
+        title: "打開它",
+        body: "雙擊 DMG 檔，會跳出一個視窗，裡面有 Threads Analytics App 和「應用程式」資料夾。",
+        zip: {
+          title: "在 Finder 打開",
+          body: "雙擊 ZIP 檔，Finder 會把它解壓縮成 Threads Analytics App。",
+        },
       },
       {
         index: "03",
-        title: "移到「應用程式」",
-        body: "把 **Threads Analytics** 拖曳到「應用程式」資料夾。",
+        title: "拖到「應用程式」",
+        body: "在那個視窗裡，把 **Threads Analytics** 拖曳到 **應用程式** 資料夾上。",
+        zip: {
+          title: "移到「應用程式」",
+          body: "把 **Threads Analytics** 拖曳到「應用程式」資料夾。",
+        },
       },
       {
         index: "04",
         title: "打開 App",
-        body: "從「應用程式」開啟。第一次開啟時，macOS 會詢問是否要打開這個從網路下載的 App，選擇 **打開** 即可。",
+        body: "從「應用程式」開啟，再到 Finder 側邊欄退出 Threads Analytics 磁碟。第一次開啟時，macOS 會詢問是否要打開這個從網路下載的 App，選擇 **打開** 即可。",
+        zip: {
+          body: "從「應用程式」開啟。第一次開啟時，macOS 會詢問是否要打開這個從網路下載的 App，選擇 **打開** 即可。",
+        },
       },
     ],
     setupTitle: "接著連接你的帳號",
@@ -3468,7 +3500,7 @@ const desktopGuideZh: DesktopGuideCopy = {
       {
         question: "要怎麼更新 App？",
         answer:
-          "有新版本時，Dashboard 頂端會出現提示。在提示或 **設定** → **關於** 選擇 **安裝**，或從選單列選擇 **Threads Analytics** → **Check for Updates…**，再選擇 **Install Update**。App 會下載新版、確認它是由本專案簽署，接著取代自己並重新開啟 — 所以請把它放在你有寫入權限的資料夾，例如「應用程式」。如果提示顯示的是 **下載** 而不是 **安裝**（沒有 App 內更新的早期版本），請結束 App、下載新的 ZIP，再取代「應用程式」裡的舊版。",
+          "有新版本時，Dashboard 頂端會出現提示。在提示或 **設定** → **關於** 選擇 **安裝**，或從選單列選擇 **Threads Analytics** → **Check for Updates…**，再選擇 **Install Update**。App 會下載新版、確認它是由本專案簽署，接著取代自己並重新開啟 — 所以請把它放在你有寫入權限的資料夾，例如「應用程式」。如果提示顯示的是 **下載** 而不是 **安裝**（沒有 App 內更新的早期版本），請結束 App、下載新版，再把它拖到「應用程式」取代舊版。",
       },
       {
         question: "App 把我的資料存在哪裡？",
@@ -3601,29 +3633,44 @@ const desktopGuideJa: DesktopGuideCopy = {
     kicker: "インストール",
     title: "ダウンロードして、ドラッグして、開くだけ。",
     description:
-      "インストーラーもターミナルも不要。アプリはこのプロジェクトの GitHub Releases に ZIP で公開されています。現在のリリースは Developer ID で署名され、Apple の公証を受けています。",
+      "インストーラーもターミナルも不要。アプリはこのプロジェクトの GitHub Releases で公開されています。現在のリリースは Developer ID で署名され、Apple の公証を受けています。",
     steps: [
       {
         index: "01",
-        title: "ZIP をダウンロード",
-        body: "このページの **ダウンロード** ボタンを押すと、このプロジェクトの GitHub Releases から ZIP が直接ダウンロードされます。",
+        title: "DMG をダウンロード",
+        body: "このページの **ダウンロード** ボタンを押すと、このプロジェクトの GitHub Releases から DMG が直接ダウンロードされます。",
         fallbackBody:
-          "GitHub Releases で macOS 用 ZIP を含む最新のリリースを選び、**Assets** からファイル名が macos-arm64.zip で終わるものをダウンロードします。自動生成の Source code は不要です。",
+          "GitHub Releases で最新のリリースを選び、**Assets** からファイル名が macos-arm64.dmg で終わるものをダウンロードします。自動生成の Source code は不要です。",
+        zip: {
+          title: "ZIP をダウンロード",
+          body: "このページの **ダウンロード** ボタンを押すと、このプロジェクトの GitHub Releases から ZIP が直接ダウンロードされます。",
+        },
       },
       {
         index: "02",
-        title: "Finder で開く",
-        body: "ZIP をダブルクリックすると、Threads Analytics アプリが展開されます。",
+        title: "開く",
+        body: "DMG をダブルクリックすると、Threads Analytics アプリと「アプリケーション」フォルダが並んだウインドウが開きます。",
+        zip: {
+          title: "Finder で開く",
+          body: "ZIP をダブルクリックすると、Threads Analytics アプリが展開されます。",
+        },
       },
       {
         index: "03",
-        title: "「アプリケーション」へ移動",
-        body: "**Threads Analytics** を「アプリケーション」フォルダへドラッグします。",
+        title: "「アプリケーション」へドラッグ",
+        body: "そのウインドウで、**Threads Analytics** を **アプリケーション** フォルダの上へドラッグします。",
+        zip: {
+          title: "「アプリケーション」へ移動",
+          body: "**Threads Analytics** を「アプリケーション」フォルダへドラッグします。",
+        },
       },
       {
         index: "04",
         title: "アプリを開く",
-        body: "「アプリケーション」から起動します。初回は、インターネットからダウンロードした App を開くかどうか macOS が確認するので、**開く** を選択します。",
+        body: "「アプリケーション」から起動し、Finder のサイドバーで Threads Analytics ディスクを取り出します。初回は、インターネットからダウンロードした App を開くかどうか macOS が確認するので、**開く** を選択します。",
+        zip: {
+          body: "「アプリケーション」から起動します。初回は、インターネットからダウンロードした App を開くかどうか macOS が確認するので、**開く** を選択します。",
+        },
       },
     ],
     setupTitle: "続いてアカウントを接続",
@@ -3674,7 +3721,7 @@ const desktopGuideJa: DesktopGuideCopy = {
       {
         question: "アプリをアップデートするには？",
         answer:
-          "新しいリリースが出ると、ダッシュボード上部に通知が表示されます。通知または **設定** → **このアプリについて** で **インストール** を選ぶか、メニューバーの **Threads Analytics** → **Check for Updates…** を選んで **Install Update** を選択します。アプリは新しいバージョンをダウンロードし、このプロジェクトの署名を確認してから自身を置き換えて再起動します — 置き換えられるよう、「アプリケーション」など書き込み可能なフォルダに置いてください。通知に **インストール** ではなく **ダウンロード** が表示される場合（アプリ内アップデートに対応していない初期のビルド）は、アプリを終了して新しい ZIP をダウンロードし、「アプリケーション」内の旧版を置き換えてください。",
+          "新しいリリースが出ると、ダッシュボード上部に通知が表示されます。通知または **設定** → **このアプリについて** で **インストール** を選ぶか、メニューバーの **Threads Analytics** → **Check for Updates…** を選んで **Install Update** を選択します。アプリは新しいバージョンをダウンロードし、このプロジェクトの署名を確認してから自身を置き換えて再起動します — 置き換えられるよう、「アプリケーション」など書き込み可能なフォルダに置いてください。通知に **インストール** ではなく **ダウンロード** が表示される場合（アプリ内アップデートに対応していない初期のビルド）は、アプリを終了して新しいバージョンをダウンロードし、「アプリケーション」へドラッグして旧版を置き換えてください。",
       },
       {
         question: "データはどこに保存されますか？",

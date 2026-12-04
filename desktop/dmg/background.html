@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  Source of the disk image's window background (background.png and
+  background@2x.png). The window is 640x400 points; the app icon sits at
+  (170, 180) and the Applications link at (470, 180), as in settings.py.
+  Finder draws the icons and their labels on top, so only the arrow and the
+  caption are drawn here.
+
+  To redraw both sizes after a change, screenshot this page at 640x400 with
+  deviceScaleFactor 1 and 2, e.g. with Playwright:
+
+    for (const scale of [1, 2]) {
+      const page = await browser.newPage({
+        viewport: { width: 640, height: 400 },
+        deviceScaleFactor: scale,
+      });
+      await page.goto(`file://${path}/background.html`);
+      await page.screenshot({ path: scale === 1 ? "background.png" : "background@2x.png" });
+    }
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 640px;
+        height: 400px;
+        overflow: hidden;
+      }
+      body {
+        background:
+          radial-gradient(420px 260px at 18% 10%, rgba(255, 186, 214, 0.55), transparent 70%),
+          radial-gradient(460px 300px at 92% 95%, rgba(178, 150, 255, 0.45), transparent 70%),
+          linear-gradient(180deg, #fbf9fe 0%, #f3effb 100%);
+        font-family: -apple-system, "Geist", "Helvetica Neue", Arial, sans-serif;
+      }
+      svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      .caption {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 318px;
+        text-align: center;
+        font-size: 14px;
+        letter-spacing: 0.01em;
+        color: #5b5470;
+      }
+      .caption b {
+        color: #2d2540;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="640" height="400" viewBox="0 0 640 400" aria-hidden="true">
+      <defs>
+        <linearGradient id="arrow" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#f19ab8" />
+          <stop offset="1" stop-color="#9b7bf0" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M262 178 Q 320 142 378 178"
+        fill="none"
+        stroke="url(#arrow)"
+        stroke-width="4"
+        stroke-linecap="round"
+        stroke-dasharray="2 10"
+      />
+      <path
+        d="M366 166 L 380 179 L 362 186"
+        fill="none"
+        stroke="#9b7bf0"
+        stroke-width="4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+    <div class="caption">Drag <b>Threads Analytics</b> into <b>Applications</b></div>
+  </body>
+</html>

@@ -16,11 +16,13 @@ An Intel Mac (x86_64) build is not currently available.
 
 ## Download and install
 
-1. Open [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases) and pick the newest release that lists a macOS ZIP. Previews are marked **Pre-release** and do not appear under **Latest**.
-2. Under **Assets**, download the ZIP whose name contains `macos-arm64`, such as `Threads-Analytics-0.1.0-macos-arm64.zip`.
-3. Open the ZIP in Finder.
-4. Drag **Threads Analytics** into the Applications folder.
-5. Open **Threads Analytics** from Applications.
+1. Open [Threads Analytics Releases](https://github.com/ridemountainpig/threads-analytics/releases) and pick the newest release. Previews are marked **Pre-release** and do not appear under **Latest**.
+2. Under **Assets**, download the DMG whose name ends in `macos-arm64.dmg`, such as `Threads-Analytics-<version>-macos-arm64.dmg`.
+3. Double-click the DMG. A window opens with **Threads Analytics** and a shortcut to your **Applications** folder.
+4. Drag **Threads Analytics** onto **Applications**.
+5. Open **Threads Analytics** from Applications, then eject the **Threads Analytics** disk in Finder's sidebar.
+
+Releases up to 1.1.0 ship only a ZIP (`…-macos-arm64.zip`): open it in Finder and drag the extracted **Threads Analytics** into Applications. Newer releases ship the ZIP too, because installed apps update from it; you don't need it to install.
 
 Only download the app from this project's GitHub Releases.
 
@@ -51,9 +53,9 @@ To update, select **Install** in the update notice or under **Settings** → **A
 
 If the update cannot finish, or the notice offers **Download** instead of **Install** (versions without in-app updates, such as the 0.1.0 betas), update the app by hand:
 
-1. Select **Download** in the update notice or under **Settings** → **About**. Your browser downloads the newest version's ZIP. You can also download it from [GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases).
+1. Select **Download** in the update notice or under **Settings** → **About**. Your browser downloads the newest version's DMG (a ZIP for 1.1.0 and earlier). You can also download it from [GitHub Releases](https://github.com/ridemountainpig/threads-analytics/releases).
 2. Quit Threads Analytics.
-3. Extract the ZIP, drag the new version into Applications, and choose to replace the existing app.
+3. Open the DMG, drag the new version onto **Applications**, and choose to replace the existing app.
 
 Updating the app does not delete previously synced data.
 
@@ -71,9 +73,9 @@ To also permanently delete account settings and all synced data, open Finder, ch
 
 ## Troubleshooting
 
-### There is no macOS ZIP to download
+### There is no macOS DMG to download
 
-That release may not include a desktop build. Check the Release Assets, and do not download the automatically generated `Source code` ZIP.
+That release may not include a desktop build, or it may predate the DMG (1.1.0 and earlier), in which case download its `macos-arm64.zip`. Check the Release Assets, and do not download the automatically generated `Source code` ZIP.
 
 ### Can I use an Intel Mac?
 
