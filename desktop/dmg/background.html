@@ -60,21 +60,25 @@
   <body>
     <svg width="640" height="400" viewBox="0 0 640 400" aria-hidden="true">
       <defs>
-        <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="268" x2="372" y1="0" y2="0">
-          <stop offset="0" stop-color="#f19ab8" stop-opacity="0.35" />
-          <stop offset="1" stop-color="#9b7bf0" />
+        <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="262" x2="384" y1="0" y2="0">
+          <stop offset="0" stop-color="#f6a6c4" />
+          <stop offset="0.55" stop-color="#c58cf0" />
+          <stop offset="1" stop-color="#8f6cf2" />
         </linearGradient>
+        <filter id="glow" x="-20%" y="-60%" width="140%" height="220%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#8f6cf2" flood-opacity="0.35" />
+        </filter>
       </defs>
-      <!-- A straight shaft and a head that share one axis (y = 180), midway
-           between the two icons, so they always line up. -->
-      <path d="M268 180 H 362" stroke="url(#arrow)" stroke-width="4" stroke-linecap="round" />
+      <!-- One shape on the icons' centre line (y = 180): a rounded shaft that
+           widens into a rounded head, filled with the app icon's pink to
+           violet. -->
       <path
-        d="M354 168 L 372 180 L 354 192"
-        fill="none"
-        stroke="#9b7bf0"
+        filter="url(#glow)"
+        fill="url(#arrow)"
+        stroke="url(#arrow)"
         stroke-width="4"
-        stroke-linecap="round"
         stroke-linejoin="round"
+        d="M268 176 H 353 V 168 L 376 180 L 353 192 V 184 H 268 A 4 4 0 0 1 268 176 Z"
       />
     </svg>
     <div class="caption">Drag <b>Threads Analytics</b> into <b>Applications</b></div>
