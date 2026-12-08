@@ -1,17 +1,19 @@
 <!doctype html>
 <!--
   Source of the disk image's window background (background.png and
-  background@2x.png). The window is 640x400 points; the app icon sits at
-  (170, 180) and the Applications link at (470, 180), as in settings.py.
+  background@2x.png). The image is 640x524 points: Finder shows its top
+  640x400 under its toolbar, path bar and status bar, and the rest when
+  they are hidden. The app icon sits at (170, 180) and the Applications
+  link at (470, 180), as in settings.py.
   Finder draws the icons and their labels on top, so only the arrow and the
   caption are drawn here.
 
-  To redraw both sizes after a change, screenshot this page at 640x400 with
+  To redraw both sizes after a change, screenshot this page at 640x524 with
   deviceScaleFactor 1 and 2, e.g. with Playwright:
 
     for (const scale of [1, 2]) {
       const page = await browser.newPage({
-        viewport: { width: 640, height: 400 },
+        viewport: { width: 640, height: 524 },
         deviceScaleFactor: scale,
       });
       await page.goto(`file://${path}/background.html`);
@@ -26,13 +28,13 @@
       body {
         margin: 0;
         width: 640px;
-        height: 400px;
+        height: 524px;
         overflow: hidden;
       }
       body {
         background:
           radial-gradient(420px 260px at 18% 10%, rgba(255, 186, 214, 0.55), transparent 70%),
-          radial-gradient(460px 300px at 92% 95%, rgba(178, 150, 255, 0.45), transparent 70%),
+          radial-gradient(460px 300px at 92% 74%, rgba(178, 150, 255, 0.45), transparent 70%),
           linear-gradient(180deg, #fbf9fe 0%, #f3effb 100%);
         font-family: -apple-system, "Geist", "Helvetica Neue", Arial, sans-serif;
       }
@@ -58,28 +60,53 @@
     </style>
   </head>
   <body>
-    <svg width="640" height="400" viewBox="0 0 640 400" aria-hidden="true">
+    <svg width="640" height="524" viewBox="0 0 640 524" aria-hidden="true">
       <defs>
-        <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="262" x2="384" y1="0" y2="0">
-          <stop offset="0" stop-color="#f6a6c4" />
-          <stop offset="0.55" stop-color="#c58cf0" />
-          <stop offset="1" stop-color="#8f6cf2" />
+        <linearGradient id="tube" gradientUnits="userSpaceOnUse" x1="258" x2="378" y1="0" y2="0">
+          <stop offset="0" stop-color="#f7b08f" />
+          <stop offset="0.35" stop-color="#ef7fb4" />
+          <stop offset="0.7" stop-color="#c07ef0" />
+          <stop offset="1" stop-color="#9a74f4" />
         </linearGradient>
-        <filter id="glow" x="-20%" y="-60%" width="140%" height="220%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#8f6cf2" flood-opacity="0.35" />
+        <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+        <filter id="soften" x="-10%" y="-40%" width="120%" height="180%">
+          <feGaussianBlur stdDeviation="0.6" />
         </filter>
       </defs>
-      <!-- One continuous shape on the icons' centre line (y = 180): a
-           rounded shaft that flares smoothly into the head, with no step or
-           gap between them, filled with the app icon's pink to violet. -->
-      <path
-        filter="url(#glow)"
-        fill="url(#arrow)"
-        stroke="url(#arrow)"
-        stroke-width="4"
-        stroke-linejoin="round"
-        d="M268 176 H 340 Q 349 176 351 168 L 378 180 L 351 192 Q 349 184 340 184 H 268 A 4 4 0 0 1 268 176 Z"
-      />
+      <!-- A neon tube like the strokes in the app icon: one path, a soft wave
+           that ends in an arrowhead, on the icons' centre line (y = 180).
+           Layers, bottom to top: glow, tube body, inner light, and a
+           highlight along the wave. -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path
+          d="M262 188 C 282 160, 300 160, 312 180 S 342 200, 356 180 L 374 180 M 360 167 L 374 180 L 360 193"
+          stroke="url(#tube)"
+          stroke-width="16"
+          opacity="0.45"
+          filter="url(#glow)"
+        />
+        <path
+          d="M262 188 C 282 160, 300 160, 312 180 S 342 200, 356 180 L 374 180 M 360 167 L 374 180 L 360 193"
+          stroke="url(#tube)"
+          stroke-width="9"
+        />
+        <path
+          d="M262 188 C 282 160, 300 160, 312 180 S 342 200, 356 180 L 374 180 M 360 167 L 374 180 L 360 193"
+          stroke="#ffffff"
+          stroke-width="4"
+          opacity="0.35"
+          filter="url(#soften)"
+        />
+        <path
+          d="M262 188 C 282 160, 300 160, 312 180 S 342 200, 356 180 L 368 180"
+          stroke="#ffffff"
+          stroke-width="1.4"
+          opacity="0.75"
+          transform="translate(0 -1.6)"
+        />
+      </g>
     </svg>
     <div class="caption">Drag <b>Threads Analytics</b> into <b>Applications</b></div>
   </body>
