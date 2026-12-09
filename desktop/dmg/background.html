@@ -62,59 +62,65 @@
   <body>
     <svg width="640" height="524" viewBox="0 0 640 524" aria-hidden="true">
       <defs>
-        <linearGradient id="tube" gradientUnits="userSpaceOnUse" x1="256" x2="380" y1="0" y2="0">
+        <linearGradient id="tube" gradientUnits="userSpaceOnUse" x1="266" x2="374" y1="0" y2="0">
           <stop offset="0" stop-color="#f9b59a" />
           <stop offset="0.4" stop-color="#f08ab8" />
           <stop offset="0.75" stop-color="#c287f2" />
           <stop offset="1" stop-color="#a07cf6" />
         </linearGradient>
-        <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="256" x2="380" y1="0" y2="0">
+        <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="266" x2="374" y1="0" y2="0">
           <stop offset="0" stop-color="#e88a73" />
           <stop offset="0.4" stop-color="#d9629b" />
           <stop offset="1" stop-color="#7c58e6" />
         </linearGradient>
-        <linearGradient id="core" gradientUnits="userSpaceOnUse" x1="256" x2="380" y1="0" y2="0">
+        <linearGradient id="core" gradientUnits="userSpaceOnUse" x1="266" x2="374" y1="0" y2="0">
           <stop offset="0" stop-color="#ffe6da" />
           <stop offset="0.5" stop-color="#ffdcef" />
           <stop offset="1" stop-color="#eadfff" />
         </linearGradient>
         <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
-          <feGaussianBlur stdDeviation="7" />
+          <feGaussianBlur stdDeviation="4" />
         </filter>
         <filter id="soften" x="-10%" y="-40%" width="120%" height="180%">
-          <feGaussianBlur stdDeviation="1" />
+          <feGaussianBlur stdDeviation="0.8" />
         </filter>
         <!-- One continuous stroke: the wave runs into the tip, then retraces
              each side of the head, so every layer follows the same unbroken
              line with no joins or gaps. -->
         <path
           id="arrow-line"
-          d="M258 192 C 270 154, 296 150, 309 178 C 320 202, 340 206, 352 190 C 358 183, 366 180, 378 180 L 364 166 L 378 180 L 364 194"
+          d="M270 192 C 279 162, 300 158, 310 180 C 319 200, 337 203, 348 189 C 354 182, 361 180, 370 180 L 358 168 L 370 180 L 358 192"
+        />
+        <!-- The wave alone, for the highlight, so it isn't doubled where the
+             head is retraced. -->
+        <path
+          id="arrow-wave"
+          d="M270 192 C 279 162, 300 158, 310 180 C 319 200, 337 203, 348 189 C 354 182, 361 180, 366 180"
         />
       </defs>
-      <!-- A glass neon tube like the strokes in the app icon, on the icons'
-           centre line (y = 180). Layers, bottom to top: glow, rim, body, a
-           soft bright core, a thin specular line set slightly up and left, and
-           a few glints. Translucent layers set
-           opacity on their group, so retraced parts don't look brighter. -->
+      <!-- A glass neon tube in the same proportions as the strokes in the app
+           icon, on the icons' centre line (y = 180) and centred between
+           them. Layers, bottom to top: a soft glow, a darker rim, the tube,
+           a pale core and a thin highlight set up and to the left.
+           Translucent layers set opacity on their group, so retraced parts
+           don't look brighter. -->
       <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <g opacity="0.55" filter="url(#glow)">
-          <use href="#arrow-line" stroke="url(#tube)" stroke-width="28" />
+        <g opacity="0.4" filter="url(#glow)">
+          <use href="#arrow-line" stroke="url(#tube)" stroke-width="14" />
         </g>
-        <use href="#arrow-line" stroke="url(#rim)" stroke-width="17" />
-        <use href="#arrow-line" stroke="url(#tube)" stroke-width="14" />
-        <g opacity="0.8" filter="url(#soften)">
-          <use href="#arrow-line" stroke="url(#core)" stroke-width="7" />
+        <use href="#arrow-line" stroke="url(#rim)" stroke-width="10" />
+        <use href="#arrow-line" stroke="url(#tube)" stroke-width="8" />
+        <g opacity="0.75" filter="url(#soften)">
+          <use href="#arrow-line" stroke="url(#core)" stroke-width="3.6" />
         </g>
-        <g opacity="0.95" transform="translate(-1.2 -2.2)">
-          <use href="#arrow-line" stroke="#ffffff" stroke-width="2" />
+        <g opacity="0.9" transform="translate(-0.8 -1.4)">
+          <use href="#arrow-wave" stroke="#ffffff" stroke-width="1.2" />
         </g>
       </g>
-      <!-- Small bright glints inside the tube, like the ones in the icon. -->
+      <!-- Small glints at the bends, like the ones in the icon. -->
       <g fill="#ffffff" filter="url(#soften)">
-        <circle cx="283" cy="164" r="2.6" opacity="0.9" />
-        <circle cx="331" cy="197" r="2.2" opacity="0.8" />
-        <circle cx="370" cy="180" r="2.2" opacity="0.85" />
+        <circle cx="292" cy="167" r="1.6" opacity="0.9" />
+        <circle cx="331" cy="196" r="1.4" opacity="0.75" />
       </g>
     </svg>
     <div class="caption">Drag <b>Threads Analytics</b> into <b>Applications</b></div>
