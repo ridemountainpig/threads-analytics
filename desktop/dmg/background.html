@@ -94,20 +94,27 @@
       </defs>
       <!-- A glass neon tube like the strokes in the app icon, on the icons'
            centre line (y = 180). Layers, bottom to top: glow, rim, body, a
-           soft bright core and a thin specular line. Translucent layers set
+           soft bright core, a thin specular line set slightly up and left, and
+           a few glints. Translucent layers set
            opacity on their group, so retraced parts don't look brighter. -->
       <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <g opacity="0.5" filter="url(#glow)">
-          <use href="#arrow-line" stroke="url(#tube)" stroke-width="22" />
+        <g opacity="0.55" filter="url(#glow)">
+          <use href="#arrow-line" stroke="url(#tube)" stroke-width="28" />
         </g>
-        <use href="#arrow-line" stroke="url(#rim)" stroke-width="13" />
-        <use href="#arrow-line" stroke="url(#tube)" stroke-width="10" />
-        <g opacity="0.85" filter="url(#soften)">
-          <use href="#arrow-line" stroke="url(#core)" stroke-width="5" />
+        <use href="#arrow-line" stroke="url(#rim)" stroke-width="17" />
+        <use href="#arrow-line" stroke="url(#tube)" stroke-width="14" />
+        <g opacity="0.8" filter="url(#soften)">
+          <use href="#arrow-line" stroke="url(#core)" stroke-width="7" />
         </g>
-        <g opacity="0.9">
-          <use href="#arrow-line" stroke="#ffffff" stroke-width="1.6" />
+        <g opacity="0.95" transform="translate(-1.2 -2.2)">
+          <use href="#arrow-line" stroke="#ffffff" stroke-width="2" />
         </g>
+      </g>
+      <!-- Small bright glints inside the tube, like the ones in the icon. -->
+      <g fill="#ffffff" filter="url(#soften)">
+        <circle cx="283" cy="164" r="2.6" opacity="0.9" />
+        <circle cx="331" cy="197" r="2.2" opacity="0.8" />
+        <circle cx="370" cy="180" r="2.2" opacity="0.85" />
       </g>
     </svg>
     <div class="caption">Drag <b>Threads Analytics</b> into <b>Applications</b></div>
