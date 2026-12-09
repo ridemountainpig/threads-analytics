@@ -33,7 +33,7 @@ import { getDesktopPageStructuredData } from "@/lib/structured-data";
 // Release assets are named by the release workflow
 // (.github/workflows/release.yml); the version varies per release.
 // Shown only when the latest release couldn't be looked up.
-const assetName = "Threads-Analytics-x.y.z-macos-arm64.zip";
+const assetName = "Threads-Analytics-x.y.z-macos-arm64.dmg";
 
 // desktop/docs ships one install guide per locale.
 const installGuideFile: Record<Locale, string> = {
@@ -293,15 +293,19 @@ export default async function DesktopPage({ params }: { params: Promise<{ locale
               />
             </div>
             <ol className="mac-steps" data-reveal="stagger">
-              {copy.install.steps.map((step) => (
-                <li className="mac-step" key={step.index}>
-                  <span className="mac-step-num" aria-hidden="true">
-                    {Number(step.index)}
-                  </span>
-                  <h3>{step.title}</h3>
-                  <p>{emphasize((!release && step.fallbackBody) || step.body)}</p>
-                </li>
-              ))}
+              {copy.install.steps.map((step) => {
+                // The latest release predates the DMG: describe its ZIP.
+                const zip = release?.format === "zip" ? step.zip : undefined;
+                return (
+                  <li className="mac-step" key={step.index}>
+                    <span className="mac-step-num" aria-hidden="true">
+                      {Number(step.index)}
+                    </span>
+                    <h3>{zip?.title ?? step.title}</h3>
+                    <p>{emphasize(zip?.body ?? ((!release && step.fallbackBody) || step.body))}</p>
+                  </li>
+                );
+              })}
             </ol>
             <div className="mac-install-grid" data-reveal="up">
               <div className="mac-panel">

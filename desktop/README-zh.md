@@ -50,6 +50,7 @@ pnpm desktop:dev:web        # 啟動桌面版 Next.js 開發伺服器
 pnpm desktop:build:web      # 建置 Next.js 執行階段並暫存至 desktop/dist
 pnpm desktop:package:check  # 驗證固定的 Node runtime 與原生 SQLite ABI
 pnpm desktop:package:macos  # 建置並封裝 macOS app bundle（未設定 MACOS_SIGNING_IDENTITY 時採臨時簽章）
+pnpm desktop:package:dmg    # 將封裝好的 app 包成拖曳安裝的 DMG（需要 Python 3.11 以上）
 pnpm desktop:open:macos     # 開啟封裝後的 app
 ```
 

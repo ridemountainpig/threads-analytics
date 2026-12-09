@@ -21,8 +21,9 @@ export interface UpdateStatusPayload {
   // The newer version's page, when one is available and has a page to link.
   latest: VersionLink | null;
   // Direct download of the newer version's build, when the target ships one
-  // (the desktop release ZIP). It opens in the system browser, so macOS
-  // quarantines the file and Gatekeeper still checks the app on first launch.
+  // (the desktop release DMG, or the ZIP for 1.1.0 and earlier). It opens in the
+  // system browser, so macOS quarantines the file and Gatekeeper still checks
+  // the app on first launch.
   download: string | null;
   // Whether the desktop app can download and install the update itself
   // (the Native SDK updater), so the UI offers that instead of the download.

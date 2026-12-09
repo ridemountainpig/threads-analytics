@@ -50,6 +50,7 @@ pnpm desktop:dev:web        # デスクトップ版 Next.js 開発サーバー�
 pnpm desktop:build:web      # Next.js ランタイムをビルドして desktop/dist に配置
 pnpm desktop:package:check  # 固定 Node ランタイムとネイティブ SQLite ABI を検証
 pnpm desktop:package:macos  # macOS app bundle をビルドしてパッケージ化（MACOS_SIGNING_IDENTITY 未設定時はアドホック署名）
+pnpm desktop:package:dmg    # パッケージ化したアプリをドラッグでインストールする DMG にまとめる（Python 3.11 以降が必要）
 pnpm desktop:open:macos     # パッケージ化された app を開く
 ```
 

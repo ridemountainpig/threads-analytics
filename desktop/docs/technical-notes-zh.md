@@ -18,6 +18,7 @@ desktop/
 ├── build.zig
 ├── build.zig.zon
 ├── assets/
+├── dmg/                    # 磁碟映像檔視窗：dmgbuild 設定與背景
 ├── src/                    # Native SDK 生命週期與 WebView 外殼
 ├── runtime/                # SQLite 轉接器、遷移與伺服器啟動器
 ├── scripts/                # Next.js 開發、暫存與封裝流程
@@ -48,13 +49,15 @@ Threads Access Token 會經過加密。開發環境會將金鑰儲存在 `deskto
 
 版本由 GitHub Actions 的 **Release** workflow（`.github/workflows/release.yml`）手動觸發發佈，Mac app 與儀表板的 Docker 映像檔會以同一個版本號、從同一個 commit 一起發佈。請在 `main` 上執行，並輸入純版本號，例如 `1.0.0`。
 
-每個版本都使用純 `X.Y.Z` 版本號，因為 Native SDK updater 比較的是 bundle 版本，而 bundle 無法帶有 pre-release 後綴。workflow 會檢查版本號同時符合 `desktop/app.json` 與 `package.json`，在 Apple silicon runner 上建置 app，壓縮為 `Threads-Analytics-<version>-macos-arm64.zip` 並附上 SHA-256 檔案，然後建立 `v<version>` tag 與 GitHub Release。每個版本都會先建立為 pre-release，在轉為正式版之前，已安裝的 app 與網站的下載頁都會略過它。
+每個版本都使用純 `X.Y.Z` 版本號，因為 Native SDK updater 比較的是 bundle 版本，而 bundle 無法帶有 pre-release 後綴。workflow 會檢查版本號同時符合 `desktop/app.json` 與 `package.json`，在 Apple silicon runner 上建置 app，壓縮為 `Threads-Analytics-<version>-macos-arm64.zip`，並包成 `Threads-Analytics-<version>-macos-arm64.dmg`，兩者各附上 SHA-256 檔案，然後建立 `v<version>` tag 與 GitHub Release。每個版本都會先建立為 pre-release，在轉為正式版之前，已安裝的 app 與網站的下載頁都會略過它。
 
 改版本號時也要在 `CHANGELOG.md` 加上 `## X.Y.Z` 段落，寫給使用者看，而不是列出 PR 標題。Release 內文以這一段開頭（由 `desktop/scripts/changelog-section.mjs` 讀取），接著是 Mac app 的安裝說明與映像檔的 `docker pull` 指令，最後是收合的檔案與 checksum 表格。缺少這一段或內容為空時，workflow 會在建置前失敗；`pnpm desktop:test` 也會檢查目前 `package.json` 的版本有對應的段落。`update_notes` 輸入只用於 app 的更新視窗。
 
 建置 app 的同時，workflow 也會呼叫 `.github/workflows/docker-publish.yml`（兩次發行之間把 `main` 發佈為 `latest` 的 workflow）建置 Docker 映像檔。發行用的映像檔會寫入版本號，讓儀表板顯示版本號而不是 `sha-…`；它只會推送為 `sha-<short sha>`，接著在原生的 amd64 與 arm64 runner 上對推送出去的 digest 執行 smoke test。app 與映像檔都通過之後，workflow 才會把這個映像檔標上 `X.Y.Z` 並建立 release；它在一開始就確認過 tag 與映像檔版本都還不存在，已發佈的 `X.Y.Z` 也不會再被移動。用 ZIP 與 `ghcr.io/ridemountainpig/threads-analytics:X.Y.Z` 測試 pre-release 之後，以同一個版本號執行 **Promote Release**（`.github/workflows/promote.yml`）。它會把 `latest`、`X.Y`、`X`（0.x 不推 `0`）指到同一個映像檔，不會重新 build，並把 release 發佈為 Latest。比最新正式版還舊的版本會被拒絕，所以 `latest` 不會往回退。
 
 workflow 會從 `desktop-release` environment 的 secrets 將 Developer ID 憑證匯入臨時鑰匙圈，以該身分封裝 app，對 sidecar 與已簽章的外殼各執行一次 smoke test（`pnpm desktop:smoke:macos --shell`），再用 App Store Connect API key 送交 Apple 公證服務，並在壓縮前 staple 公證票證。驗證步驟會檢查解壓後 app 的 staple 票證與 Gatekeeper 評估結果，並確認 ZIP 中只有這個 app，且其 bundle id 與 manifest 相同、版本為發行版本、執行檔為 arm64。所需的 secrets 列在 workflow 檔案開頭；請放在 `desktop-release` environment，並將其部署分支限制為 `main`，讓其他分支的 workflow 讀不到。
+
+使用者安裝用的 DMG 由另一個 `package-dmg` job 在全新的 macOS runner 上建置。它從已驗證的 ZIP 取出已裝訂公證票證的 app，以 `pnpm desktop:package:dmg`（`desktop/scripts/package-dmg.mjs`，執行 `desktop/dmg/requirements.txt` 以雜湊值釘選版本的 [dmgbuild](https://github.com/dmgbuild/dmgbuild)）包成 DMG：視窗裡有 app、「應用程式」捷徑，以及 `desktop/dmg/background.png` 背景（由 `desktop/dmg/background.html` 以 1x 與 2x 繪製），接著簽署、公證並裝訂票證。這個 job 不安裝其他套件，也不執行 app 的任何程式碼，所以匯入的簽署身分不會和那些程式碼同處一台機器。驗證步驟會檢查映像檔的 Gatekeeper 評估結果，並確認掛載後只有 app 與「應用程式」捷徑、app 為該版本且已裝訂票證。Release 仍會附上 ZIP，因為更新 feed 與 App 內更新使用的是它；網站的下載按鈕與 app 的「下載」備援連結在 release 有 DMG 時會改指向 DMG。想在本機看這個視窗，先執行 `pnpm desktop:package:macos`，再執行 `pnpm desktop:package:dmg`（需要 Python 3.11 以上）；未設定 `MACOS_SIGNING_IDENTITY` 時 DMG 不會簽署。
 
 workflow 也會透過 `THREADS_ANALYTICS_DESKTOP_VERSION` 把發行版本號傳給建置流程。`desktop/scripts/build-next.mjs` 會將它以 `NEXT_PUBLIC_DESKTOP_APP_VERSION` 烘入 app（本機封裝則退回 manifest 的版本號），執行中的 app 會拿它與最新且附有 `-macos-arm64.zip` 資產的 GitHub Release 比較。正式版建置只會收到正式版的提示，也就是純 `X.Y.Z` 版本號、且沒有標記為 pre-release 的版本。先前 `0.1.0-beta.N` 版本的建置會優先收到較新的正式版；沒有較新的正式版時，才會收到帶有 pre-release 後綴的較新版本。如果第一頁的 release 中沒有這個建置所屬類型的版本，「設定」→「關於」會顯示無法檢查，而不是顯示已是最新版本。每個版本都會先建立為 pre-release，所以要等 Promote Release 發佈之後，已安裝的 app 才會收到這個版本。有新版本時會在儀表板顯示 banner，並在「設定」→「關於」中顯示。開發版建置沒有烘入版本號，因此會略過檢查。
 

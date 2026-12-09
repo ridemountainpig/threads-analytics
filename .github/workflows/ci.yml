@@ -191,6 +191,43 @@ jobs:
       - name: Test Native SDK shell
         run: node_modules/.bin/native test desktop --yes
 
+      # dmgbuild (desktop/dmg/requirements.txt) needs Python 3.11 or newer.
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+
+      # The release workflow builds the same window around the notarized app;
+      # this one stays unsigned, so it only previews the layout.
+      - name: Build test disk image
+        id: test-dmg
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          label="${HEAD_SHA:0:7}"
+          if [[ -n "$PR_NUMBER" ]]; then label="pr${PR_NUMBER}-${label}"; fi
+          asset="Threads-Analytics-${label}-macos-arm64.dmg"
+          pnpm desktop:package:dmg --output "$RUNNER_TEMP/$asset"
+
+          mount="$RUNNER_TEMP/mount"
+          mkdir -p "$mount"
+          hdiutil attach "$RUNNER_TEMP/$asset" -readonly -nobrowse -noautoopen -mountpoint "$mount" > /dev/null
+          trap 'hdiutil detach "$mount" -force > /dev/null || true' EXIT
+          visible="$(cd "$mount" && find . -mindepth 1 -maxdepth 1 ! -name '.*' | sort | tr '\n' '|')"
+          if [[ "$visible" != "./Applications|./Threads Analytics.app|" ]]; then
+            echo "::error::The disk image must show only Threads Analytics.app and Applications, found: $visible"
+            exit 1
+          fi
+          test "$(readlink "$mount/Applications")" = /Applications
+          test -f "$mount/.DS_Store"
+          test -f "$mount/.background.tiff"
+          codesign --verify --deep --strict "$mount/Threads Analytics.app"
+
+          echo "path=$RUNNER_TEMP/$asset" >> "$GITHUB_OUTPUT"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
       # ditto keeps the bundle's symlinks and executable bits, which
       # upload-artifact's own zipping would drop; archive: false then uploads
       # that zip as-is instead of wrapping it in a second archive.
@@ -218,6 +255,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Upload test disk image
+        id: upload-dmg
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.test-dmg.outputs.path }}
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
       # Fork PRs get a read-only token, so they only get the artifact on the
       # run page. One comment per PR, updated in place on every push.
       - name: Comment test build link on PR
@@ -228,6 +274,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ASSET: ${{ steps.test-build.outputs.asset }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          DMG_ASSET: ${{ steps.test-dmg.outputs.asset }}
+          DMG_URL: ${{ steps.upload-dmg.outputs.artifact-url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -243,6 +291,8 @@ jobs:
           \`\`\`bash
           xattr -dr com.apple.quarantine "Threads Analytics.app"
           \`\`\`
+
+          [\`$DMG_ASSET\`]($DMG_URL) is the same build in the drag-to-Applications disk image, for checking its window. It is unsigned too, so clear the flag on the app after dragging it into Applications.
           BODY
           )"
           comment_id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \

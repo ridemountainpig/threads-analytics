@@ -130,6 +130,35 @@ test("pickLatestDesktopRelease returns the ZIP, not its checksum", () => {
   );
 });
 
+test("pickLatestDesktopRelease offers the DMG for manual downloads when there is one", () => {
+  const zipOnly = pickLatestDesktopRelease([release("v1.1.0")]);
+  assert.equal(zipOnly?.download.name, "App-1.1.0-macos-arm64.zip");
+
+  const withDiskImage = release("v1.2.0");
+  withDiskImage.assets.push(
+    asset("v1.2.0", "App-1.2.0-macos-arm64.dmg.sha256"),
+    asset("v1.2.0", "App-1.2.0-macos-arm64.dmg"),
+  );
+  const picked = pickLatestDesktopRelease([withDiskImage]);
+  // The updater still installs the ZIP; only the manual download changes.
+  assert.equal(picked?.asset.name, "App-1.2.0-macos-arm64.zip");
+  assert.equal(picked?.download.name, "App-1.2.0-macos-arm64.dmg");
+
+  // A DMG alone is not a desktop release: the updater has nothing to install.
+  assert.equal(
+    pickLatestDesktopRelease([
+      {
+        tag_name: "v1.2.0",
+        html_url: "",
+        draft: false,
+        prerelease: false,
+        assets: [asset("v1.2.0", "App-1.2.0-macos-arm64.dmg")],
+      },
+    ]),
+    null,
+  );
+});
+
 test("pickLatestDesktopRelease chooses by version, not by listing order", () => {
   const releases = [release("v0.1.1"), release("v0.2.0-beta.1"), release("v0.1.2")];
   assert.equal(pickLatestDesktopRelease(releases)?.version, "0.1.2");

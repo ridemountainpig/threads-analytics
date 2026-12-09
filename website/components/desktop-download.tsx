@@ -14,7 +14,7 @@ function track(name: string, params: Record<string, string>) {
 }
 
 /**
- * A Download button. With `version` it points straight at the release ZIP and
+ * A Download button. With `version` it points straight at the release DMG and
  * raises the notice below; without it, it opens the Releases page instead.
  */
 export function DesktopDownloadLink({

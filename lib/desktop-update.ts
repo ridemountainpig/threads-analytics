@@ -73,7 +73,7 @@ export async function getDesktopUpdateStatus(
       updateAvailable: update !== null,
       current,
       latest: update ? { label: update.version, url: update.release.html_url } : null,
-      download: update ? releaseDownloadUrl(update.asset, RELEASES_REPOSITORY) : null,
+      download: update ? releaseDownloadUrl(update.download, RELEASES_REPOSITORY) : null,
       inAppInstall: update !== null && supportsInAppUpdate(currentVersion),
       updateId: update ? update.release.tag_name : null,
     };
